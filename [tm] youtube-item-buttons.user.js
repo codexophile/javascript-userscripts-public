@@ -22,6 +22,7 @@ const ITEM_DIMENSIONS = '25px';
 GM_addStyle(`
       #buttonsContainerMain {
         display: none;
+        z-index: 1;
         a {
           text-decoration: none;
         }
