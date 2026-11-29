@@ -167,7 +167,7 @@
  * @property {HTMLDetailsElement} element The panel element.
  * @property {(hidden: boolean) => void} setGridHidden Syncs the toggle button label.
  * @property {(available: boolean, squished: boolean) => void} setAspectRatio Syncs the aspect-ratio toggle.
- * @property {(stats: {tiles: number, ms: number, urls: readonly string[]}) => void} setStats Fills the info popup.
+ * @property {(stats: {tiles: number, ms: number, urls: readonly string[]}) => void} setStats Fills the info popover.
  */
 
 // ---------------------------------------------------------------------------
@@ -200,6 +200,8 @@ const STORYBOARD_STORAGE_KEYS = Object.freeze({
   panelOpen: 'storyboard.panelOpen',
   gridHidden: 'storyboard.gridHidden',
 });
+
+let _sbInfoPopoverSequence = 0;
 
 /**
  * Stylesheet injected once per page. All selectors are prefixed with `sb-`.
@@ -248,16 +250,23 @@ const STORYBOARD_CSS = `
 }
 
 .sb-info {
-  position: absolute;
-  z-index: 10;
+  position-area: bottom span-right;
   max-width: min(90vw, 520px);
   max-height: 50vh;
   overflow: auto;
-  margin-top: 4px;
+  margin: 4px 0 0;
   padding: 8px;
   background: #111;
   border: 1px solid #555;
   border-radius: 6px
+}
+
+.sb-info:popover-open {
+  display: block
+}
+
+.sb-info::backdrop {
+  background: rgba(0, 0, 0, 0.2)
 }
 
 .sb-info a {
@@ -266,7 +275,6 @@ const STORYBOARD_CSS = `
   word-break: break-all
 }
 
-.sb-info[hidden],
 .sb-grid[hidden] {
   display: none
 }
@@ -945,20 +953,25 @@ function _sbCreatePanel({
 
   const buttons = _sbEl('div', 'sb-buttons');
   const info = _sbEl('div', 'sb-info');
-  info.hidden = true;
+  info.setAttribute('popover', '');
+  let infoId;
+  do {
+    infoId = `sb-info-${++_sbInfoPopoverSequence}`;
+  } while (document.getElementById(infoId));
+  info.id = infoId;
 
   /**
    * Adds a button to the panel.
    * @param {string} text Button label.
    * @param {string} title Tooltip.
-   * @param {() => void} handler Click handler.
+   * @param {(() => void) | null} handler Click handler, or `null` for a native control.
    * @returns {HTMLButtonElement} The button.
    */
   const addButton = (text, title, handler) => {
     const b = _sbEl('button', '', text);
     b.type = 'button';
     b.title = title;
-    b.addEventListener('click', handler);
+    if (handler) b.addEventListener('click', handler);
     buttons.append(b);
     return b;
   };
@@ -967,9 +980,8 @@ function _sbCreatePanel({
     addButton('◎', 'Jump to the tile at the current playback time', onLocate);
   const toggle = addButton('', 'Show or hide the thumbnails', onToggleGrid);
   const aspectToggle = addButton('', '', onToggleAspect);
-  addButton('ⓘ', 'Source images and render stats', () => {
-    info.hidden = !info.hidden;
-  });
+  const infoButton = addButton('ⓘ', 'Source images and render stats', null);
+  infoButton.setAttribute('popovertarget', info.id);
   element.append(buttons, info);
 
   /**
@@ -1001,7 +1013,7 @@ function _sbCreatePanel({
   setAspectRatio(aspectAvailable, false);
 
   /**
-   * Fills the info popup.
+   * Fills the info popover.
    * @param {{tiles: number, ms: number, urls: readonly string[]}} stats Render statistics.
    * @returns {void}
    */
