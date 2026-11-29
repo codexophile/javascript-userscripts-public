@@ -1,3 +1,14 @@
+function getYoutubeVideoIdFromUrl(url) {
+  const urlObj = new URL(url);
+  const searchObj = new URLSearchParams(urlObj.search);
+  return searchObj.get('v') || null;
+}
+
+function getYoutubeFullResThumbSrc(videoId) {
+  const fullResSrc = `https://i.ytimg.com/vi_webp/${videoId}/maxresdefault.webp`;
+  return fullResSrc;
+}
+
 function isAYoutubeUrl(url) {
   return !!url.match(/(www|m)\.youtube\.com\//);
 }

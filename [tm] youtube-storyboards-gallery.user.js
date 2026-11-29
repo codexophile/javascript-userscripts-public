@@ -104,13 +104,21 @@ const thisTabButton = generateElements(
   restEl,
 );
 thisTabButton.addEventListener('click', async () => {
-  const allVideoLinks = new Set();
+  const allVideoLinksSet = new Set();
   linksPreviewContainerEl.querySelectorAll('.cdx-wrapper').forEach(wrapper => {
     const checkBoxEl = wrapper.querySelector('input[type="checkbox"]');
     if (checkBoxEl && checkBoxEl.checked) {
       const videoLinkEl = wrapper.querySelector('a');
-      if (videoLinkEl && videoLinkEl.href) {
-        allVideoLinks.add(videoLinkEl.href);
+      const videoHref = videoLinkEl.href;
+      const videoId = getYoutubeVideoIdFromUrl(videoHref);
+      console.log('xxx');
+      const videoThumbSrc =
+        wrapper.querySelector('img')?.src ||
+        getYoutubeFullResThumbSrc(videoId) ||
+        null;
+      if (videoLinkEl && videoHref) {
+        console.log('xxx');
+        allVideoLinksSet.add({ href: videoHref, thumb: videoThumbSrc });
       }
     }
   });
@@ -132,7 +140,7 @@ thisTabButton.addEventListener('click', async () => {
   modal.modal.addEventListener('close', () => progressElement.remove(), {
     once: true,
   });
-  await processGalleryBatch(allVideoLinks, modalBody, progressElement);
+  await processGalleryBatch(allVideoLinksSet, modalBody, progressElement);
 });
 
 const newTabButton = generateElements(
@@ -199,26 +207,27 @@ function createProgressIndicator(parentElement) {
 
 /**
  * Processes each video link and updates all active progress indicators.
- * @param {string[]} videoLinks Video URLs to process.
+ * @param {string[]} videos Video URLs to process.
  * @param {HTMLElement} targetElement Element that receives gallery items.
  * @param {HTMLElement} progressElement Primary progress indicator.
  * @param {HTMLElement|null} secondaryProgressElement Optional second indicator.
  * @returns {Promise<void>} Resolves after every requested item is processed.
  */
 async function processGalleryBatch(
-  videoLinks,
+  videos,
   targetElement,
   progressElement,
   secondaryProgressElement = null,
 ) {
   const results = { successful: 0, failed: 0 };
-  const total = videoLinks.size || videoLinks.length;
+  const total = videos.size || videos.length;
   updateProgress(progressElement, 0, total, results, secondaryProgressElement);
-  [...videoLinks].forEach(async (videoLink, index) => {
+  [...videos].forEach(async (videoItem, index) => {
     try {
-      const response = await GMXmlHttpReqResponse(videoLink);
+      const href = videoItem.href;
+      const response = await GMXmlHttpReqResponse(href);
       const storyboardObj = generateAllYouTubeSbUrls(response);
-      storyboardObj.href = videoLink;
+      storyboardObj.href = href;
       if (!storyboardObj.allUrls?.length) {
         throw new Error('No storyboard URLs generated');
       }
@@ -233,13 +242,13 @@ async function processGalleryBatch(
     } catch (error) {
       results.failed++;
       createFailedGalleryItem(
-        videoLink,
+        videoItem,
         error,
         targetElement,
         // index,
         // videoLinks.length,
       );
-      console.error(`Error processing video ${videoLink}:`, error);
+      console.error(`Error processing video ${videoItem}:`, error);
     }
 
     updateProgress(
@@ -363,12 +372,12 @@ async function createStoryboardGalleryItem(item, targetElement, index, total) {
 
 /**
  * Renders a failed URL with its failure reason beside successful items.
- * @param {string} videoLink URL that failed to render.
+ * @param {string} videoItem URL that failed to render.
  * @param {unknown} error Error thrown while processing the URL.
  * @param {HTMLElement} targetElement Element that receives the failure card.
  * @returns {HTMLDivElement} The rendered failure card.
  */
-function createFailedGalleryItem(videoLink, error, targetElement) {
+function createFailedGalleryItem(videoItem, error, targetElement) {
   const galleryItemEl = generateElements('<div class="gallery-item"></div>');
   style(
     galleryItemEl,
@@ -388,10 +397,16 @@ function createFailedGalleryItem(videoLink, error, targetElement) {
   const statusLabel = generateElements('<strong>Failed</strong> ', header);
   style(statusLabel, 'color: #b42318; margin-right: 8px;');
   const link = generateElements('<a></a>', header);
-  link.href = videoLink;
+  const href = videoItem.href;
+  link.href = href;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = videoLink;
+  link.textContent = href;
+
+  generateElements(
+    `<img src=${videoItem.thumb} alt="Thumbnail" style="max-width: 200px; margin-top: 10px;">`,
+    galleryItemEl,
+  );
 
   const reason = generateElements('<div></div>', galleryItemEl);
   reason.textContent = `Reason: ${getErrorMessage(error)}`;
