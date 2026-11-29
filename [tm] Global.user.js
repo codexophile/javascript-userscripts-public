@@ -147,6 +147,19 @@ style(
   gap: 4px;
 `,
 );
+// debugger button
+generateElements(`<button>🐞</button>`, toolsPopoverEl).addEventListener(
+  'click',
+  () => {
+    alert();
+    try {
+      debugger;
+    } catch (error) {
+      alert(error.message);
+      console.log(error.message);
+    }
+  },
+);
 
 //  MARK: 🔥
 const metaObj = onceMeta();
