@@ -4379,9 +4379,9 @@ function getStreamwishQuery() {
   return doodHostsQuery;
 }
 
-function getDoodHostsQuery() {
+function getDoodHosts() {
   const doodHosts = [
-    'playmogo',
+    'playmogo.com',
     'myvidplay',
     'dsvplay',
     'd-s',
@@ -4399,6 +4399,11 @@ function getDoodHostsQuery() {
     'vide0',
     'dooodster',
   ];
+  return doodHosts;
+}
+
+function getDoodHostsQuery() {
+  const doodHosts = getDoodHosts();
   const doodHostsQuery = doodHosts.map(host => `[href*="${host}"]`).join(',');
   return doodHostsQuery;
 }
@@ -4437,6 +4442,36 @@ async function getDoodStoryboardSrc(url, linkEl = null) {
 
 async function getDoodPosterSrc(url) {
   return await getDoodImageSrc(url, 'splash');
+}
+
+async function fetchAndDisplayDoodStoryboard(doodUrl, parentEl) {
+  const doc = await fetchDoc(doodUrl);
+  const found = contains('script', 'thumbnails:', doc);
+  if (!found) {
+    console.warn(
+      'No script element containing "thumbnails:" found in the document.',
+    );
+    return;
+  }
+  const scriptEl = found[0];
+  const scriptTtext = scriptEl.textContent;
+  const quote = `['"]`;
+  const possibleSpace = `\\s*`;
+  const regex = new RegExp(
+    `thumbnails:${possibleSpace}{${possibleSpace}vtt:${possibleSpace}${quote}(.+?)${quote},${possibleSpace}basePath:${possibleSpace}${quote}(.+?)${quote}`,
+    'i',
+  );
+  const matches = scriptTtext.match(regex);
+  const fileName = matches[1].split('/').pop();
+  const basePath = matches[2];
+  const slidesUrl = `${basePath}slides/${fileName}`;
+  const doodImgEl = generateElements(
+    `<a target="_blank" href="${doodUrl}">
+            <img src="${slidesUrl}" style="max-width: 300px;">
+          </a>`,
+    parentEl,
+  );
+  style(doodImgEl, `max-width: 300px;`);
 }
 
 async function getVoeStoryboardImg(voeUrl) {
