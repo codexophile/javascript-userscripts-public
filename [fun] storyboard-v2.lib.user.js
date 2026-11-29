@@ -964,14 +964,10 @@ function _sbCreatePanel({
   };
 
   if (onLocate)
-    addButton(
-      '◎ Locate',
-      'Jump to the tile at the current playback time',
-      onLocate,
-    );
+    addButton('◎', 'Jump to the tile at the current playback time', onLocate);
   const toggle = addButton('', 'Show or hide the thumbnails', onToggleGrid);
   const aspectToggle = addButton('', '', onToggleAspect);
-  addButton('ⓘ Info', 'Source images and render stats', () => {
+  addButton('ⓘ', 'Source images and render stats', () => {
     info.hidden = !info.hidden;
   });
   element.append(buttons, info);
@@ -982,7 +978,7 @@ function _sbCreatePanel({
    * @returns {void}
    */
   const setGridHidden = hidden => {
-    toggle.textContent = hidden ? '▦ Show' : '▦ Hide';
+    toggle.textContent = hidden ? '■' : '▢';
   };
   setGridHidden(gridHidden);
 
@@ -994,7 +990,7 @@ function _sbCreatePanel({
    */
   const setAspectRatio = (available, squished) => {
     aspectToggle.disabled = !available;
-    aspectToggle.textContent = squished ? '↔ Restore' : '↔ Squish';
+    aspectToggle.textContent = squished ? '↭' : '↝•↜';
     aspectToggle.title = available
       ? squished
         ? 'Restore the default storyboard aspect ratio'
@@ -1409,9 +1405,9 @@ async function storyboardV2(options) {
       } else {
         squished = Boolean(
           nativeSize &&
-            available &&
-            nativeSize.width / nativeSize.height >
-              video.videoWidth / video.videoHeight,
+          available &&
+          nativeSize.width / nativeSize.height >
+            video.videoWidth / video.videoHeight,
         );
       }
       applyTileSize();
