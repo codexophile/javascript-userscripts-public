@@ -1301,6 +1301,7 @@ async function storyboardV2(options) {
     let nativeSize = null;
     let requestedTileWidth = null;
     let squished = false;
+    let aspectManuallyToggled = false;
 
     /**
      * Completes `interval` from the video duration when still unknown.
@@ -1391,18 +1392,28 @@ async function storyboardV2(options) {
      */
     const setSquished = enabled => {
       if (enabled && !canSquish()) return;
+      aspectManuallyToggled = true;
       squished = enabled;
       applyTileSize();
       panel?.setAspectRatio(canSquish(), squished);
     };
 
     /**
-     * Refreshes the aspect-ratio control when video dimensions become available.
+     * Detects a wider storyboard cell for a portrait video and syncs the control.
      * @returns {void}
      */
     const syncAspectRatio = () => {
       const available = canSquish();
-      if (!available) squished = false;
+      if (aspectManuallyToggled) {
+        if (!available) squished = false;
+      } else {
+        squished = Boolean(
+          nativeSize &&
+            available &&
+            nativeSize.width / nativeSize.height >
+              video.videoWidth / video.videoHeight,
+        );
+      }
       applyTileSize();
       panel?.setAspectRatio(available, squished);
     };
@@ -1651,6 +1662,7 @@ async function storyboardV2(options) {
           setTileWidth(
             _sbPositive(tileWidth) ?? Math.max(nativeSize.width, minTileWidth),
           );
+          syncAspectRatio();
         }
       }
       grid.append(...batch.map(tile => tile.element));
