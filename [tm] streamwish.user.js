@@ -63,13 +63,14 @@
       mediaPlayerEl.parentElement,
     );
 
-    await storyboard({
-      storyboardParent,
-      horizontal: 10,
-      vertical: 10,
-      vidOnPage: videoEl,
-      trueNoOfSlots: 100,
-      imgUrls: [storyboardUrl],
+    await storyboardV2({
+      parent: storyboardParent,
+      columns: 10,
+      rows: 10,
+      video: videoEl,
+      totalSlots: 100,
+      imageUrls: [storyboardUrl],
+      controls: { enabled: true },
     });
   })();
 })();
