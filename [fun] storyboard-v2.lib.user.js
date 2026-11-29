@@ -166,6 +166,7 @@
  * @typedef {object} StoryboardPanel
  * @property {HTMLDetailsElement} element The panel element.
  * @property {(hidden: boolean) => void} setGridHidden Syncs the toggle button label.
+ * @property {(available: boolean, squished: boolean) => void} setAspectRatio Syncs the aspect-ratio toggle.
  * @property {(stats: {tiles: number, ms: number, urls: readonly string[]}) => void} setStats Fills the info popup.
  */
 
@@ -921,10 +922,18 @@ function _sbCreateErrorTile(slot) {
  * @param {object} config Panel configuration.
  * @param {(() => void) | null} config.onLocate Locate handler, or `null` to omit the button.
  * @param {() => void} config.onToggleGrid Called when the grid toggle is pressed.
+ * @param {() => void} config.onToggleAspect Called when the aspect-ratio toggle is pressed.
+ * @param {boolean} config.aspectAvailable Whether the video has a portrait aspect ratio.
  * @param {boolean} config.gridHidden Initial grid visibility state.
  * @returns {StoryboardPanel} The panel and its update hooks.
  */
-function _sbCreatePanel({ onLocate, onToggleGrid, gridHidden }) {
+function _sbCreatePanel({
+  onLocate,
+  onToggleGrid,
+  onToggleAspect,
+  aspectAvailable,
+  gridHidden,
+}) {
   const element = _sbEl('div', 'sb-panel');
   element.open = Boolean(
     _sbGM.getValue(STORYBOARD_STORAGE_KEYS.panelOpen, true),
@@ -961,6 +970,7 @@ function _sbCreatePanel({ onLocate, onToggleGrid, gridHidden }) {
       onLocate,
     );
   const toggle = addButton('', 'Show or hide the thumbnails', onToggleGrid);
+  const aspectToggle = addButton('', '', onToggleAspect);
   addButton('ⓘ Info', 'Source images and render stats', () => {
     info.hidden = !info.hidden;
   });
@@ -975,6 +985,24 @@ function _sbCreatePanel({ onLocate, onToggleGrid, gridHidden }) {
     toggle.textContent = hidden ? '▦ Show' : '▦ Hide';
   };
   setGridHidden(gridHidden);
+
+  /**
+   * Syncs the aspect-ratio button with the video orientation and grid state.
+   * @param {boolean} available Whether the video has a portrait aspect ratio.
+   * @param {boolean} squished Whether the grid is currently using that ratio.
+   * @returns {void}
+   */
+  const setAspectRatio = (available, squished) => {
+    aspectToggle.disabled = !available;
+    aspectToggle.textContent = squished ? '↔ Restore' : '↔ Squish';
+    aspectToggle.title = available
+      ? squished
+        ? 'Restore the default storyboard aspect ratio'
+        : 'Squish thumbnails to match the portrait video aspect ratio'
+      : 'Available for portrait videos after video metadata loads';
+    aspectToggle.setAttribute('aria-pressed', String(squished));
+  };
+  setAspectRatio(aspectAvailable, false);
 
   /**
    * Fills the info popup.
@@ -1007,7 +1035,7 @@ function _sbCreatePanel({ onLocate, onToggleGrid, gridHidden }) {
     }
   };
 
-  return { element, setGridHidden, setStats };
+  return { element, setGridHidden, setAspectRatio, setStats };
 }
 
 /**
@@ -1271,6 +1299,8 @@ async function storyboardV2(options) {
     let interval = layout?.interval ?? _sbPositive(intervalOption);
     /** @type {{width: number, height: number} | null} */
     let nativeSize = null;
+    let requestedTileWidth = null;
+    let squished = false;
 
     /**
      * Completes `interval` from the video duration when still unknown.
@@ -1311,17 +1341,38 @@ async function storyboardV2(options) {
     };
 
     /**
-     * Sets the tile width in CSS pixels, preserving the native aspect ratio.
+     * Whether the resolved video has portrait dimensions available.
+     * @returns {boolean} `true` when the video is portrait.
+     */
+    const canSquish = () =>
+      Boolean(video?.videoWidth && video.videoHeight > video.videoWidth);
+
+    /**
+     * Recalculates tile dimensions while preserving the requested default width.
+     * @returns {void}
+     */
+    const applyTileSize = () => {
+      if (!nativeSize || !requestedTileWidth) return;
+      const height =
+        (requestedTileWidth * nativeSize.height) / nativeSize.width;
+      const width =
+        squished && video?.videoWidth && video.videoHeight
+          ? (height * video.videoWidth) / video.videoHeight
+          : requestedTileWidth;
+      grid.style.setProperty('--sb-w', `${width}px`);
+      grid.style.setProperty('--sb-h', `${height}px`);
+    };
+
+    /**
+     * Sets the tile width in CSS pixels, preserving the native aspect ratio
+     * unless the portrait aspect-ratio toggle is active.
      * @param {number} width Width in CSS pixels.
      * @returns {void}
      */
     const setTileWidth = width => {
       if (!nativeSize || !(width > 0)) return;
-      grid.style.setProperty('--sb-w', `${width}px`);
-      grid.style.setProperty(
-        '--sb-h',
-        `${(width * nativeSize.height) / nativeSize.width}px`,
-      );
+      requestedTileWidth = width;
+      applyTileSize();
     };
 
     /**
@@ -1331,6 +1382,29 @@ async function storyboardV2(options) {
      */
     const setScale = factor => {
       if (nativeSize) setTileWidth(nativeSize.width * factor);
+    };
+
+    /**
+     * Toggles between the default tile ratio and the portrait video ratio.
+     * @param {boolean} enabled Whether to use the portrait video ratio.
+     * @returns {void}
+     */
+    const setSquished = enabled => {
+      if (enabled && !canSquish()) return;
+      squished = enabled;
+      applyTileSize();
+      panel?.setAspectRatio(canSquish(), squished);
+    };
+
+    /**
+     * Refreshes the aspect-ratio control when video dimensions become available.
+     * @returns {void}
+     */
+    const syncAspectRatio = () => {
+      const available = canSquish();
+      if (!available) squished = false;
+      applyTileSize();
+      panel?.setAspectRatio(available, squished);
     };
 
     // ---- 4. Seeking and locating -----------------------------------------
@@ -1424,6 +1498,8 @@ async function storyboardV2(options) {
       video.addEventListener('durationchange', refreshLabels, { signal });
       video.addEventListener('loadedmetadata', updatePlaybackState, { signal });
       video.addEventListener('durationchange', updatePlaybackState, { signal });
+      video.addEventListener('loadedmetadata', syncAspectRatio, { signal });
+      video.addEventListener('resize', syncAspectRatio, { signal });
       video.addEventListener('timeupdate', () => updatePlaybackState(true), {
         signal,
       });
@@ -1432,6 +1508,7 @@ async function storyboardV2(options) {
       });
       refreshLabels();
       updatePlaybackState();
+      syncAspectRatio();
     };
 
     let gridHidden = Boolean(
@@ -1527,6 +1604,8 @@ async function storyboardV2(options) {
               }
             : null,
         onToggleGrid: () => setGridHidden(!gridHidden),
+        onToggleAspect: () => setSquished(!squished),
+        aspectAvailable: canSquish(),
         gridHidden,
       });
       if (controls.attachTo) controls.attachTo.prepend(panel.element);
