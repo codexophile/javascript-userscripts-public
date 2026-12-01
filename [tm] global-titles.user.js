@@ -153,6 +153,7 @@ GM_addStyle(/* css */ `
     }
 
     #cdx-main-cnt {
+      anchor-name: --cdx-main-toolbar;
       --shadow-1: rgba(0, 0, 0, 0.32);
       --shadow-2: rgba(var(--global-title-accent-rgb), 0.28);
 
@@ -376,6 +377,16 @@ GM_addStyle(/* css */ `
         #cdx-content {
           max-width: min(52vw, 260px);
         }
+      }
+    }
+
+    @supports (position-area: block-start) {
+      #cdx-main-cnt .browser-popover {
+        position-anchor: --cdx-main-toolbar;
+        position-area: block-start;
+        align-self: end;
+        left: 0;
+        justify-self: start;
       }
     }
 
