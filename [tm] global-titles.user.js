@@ -7,6 +7,12 @@ const BTN_LENGTH_VAL = '30px';
 const SMALL_BTN_LENGTH_VAL = '10px';
 const FONT_SIZE = '12px';
 const LINE_CLAMP_N = 3;
+const graphics = {
+  expand:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M5,19V13H7v4h4v2H5Zm12-8V7H13V5h6v6H17Z"/></svg>',
+  collapse:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M11,13v6H9V15H5V13h6Zm4-8V9h4v2H13V5h2Z"/></svg>',
+};
 
 const CONTENT_LINE_CLAMP_CSS =
   LINE_CLAMP_N > 0
@@ -301,7 +307,6 @@ const mainCntEl = generateElements(
   `
     <div id="cdx-main-cnt" aria-live="polite">
       <div id="btns-cnt">
-        <button id="btn-toggle" class="button" type="button" aria-label="Toggle title panel">⇰</button>
         <button id="btn-copy-title" class="button" type="button" aria-label="Copy page title">T</button>
         <button id="btn-copy-url" class="button" type="button" aria-label="Copy page URL">U</button>
         <button id="btn-open-in-new" class="button" type="button" aria-label="Open page in new tab">↗</button>
@@ -315,21 +320,50 @@ const mainCntEl = generateElements(
   document.documentElement,
 );
 
+function addButton(graphic, id, ariaLabel, onClick) {
+  const btnsCntEl = mainCntEl.querySelector('#btns-cnt');
+  const newBtn = generateElements(
+    `<button
+      id="${id}"
+      class="button"
+      type="button"
+      aria-label="${ariaLabel}"
+    >
+      ${graphic}
+    </button>`,
+    btnsCntEl,
+  );
+  newBtn.addEventListener('click', onClick);
+  return newBtn;
+}
+
+addButton()
+
+const toggleBtn = addButton(
+  graphics.collapse,
+  'btn-toggle',
+  'Collapse title panel',
+  () => {
+    setCollapseState(!mainCntEl.classList.contains('is-collapsed'));
+  },
+);
+
 const titleCntEl = mainCntEl.querySelector('#title');
 const urlCntEl = mainCntEl.querySelector('#url');
-const toggleBtn = mainCntEl.querySelector('#btn-toggle');
 const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
 const copyUrlBtn = mainCntEl.querySelector('#btn-copy-url');
 
 const setCollapseState = isCollapsed => {
   mainCntEl.classList.toggle('is-collapsed', isCollapsed);
-  toggleBtn.textContent = isCollapsed ? '⇱' : '⇰';
+  toggleBtn.replaceChildren();
+  generateElements(
+    isCollapsed ? graphics.expand : graphics.collapse,
+    toggleBtn,
+  );
   toggleBtn.title = isCollapsed ? 'Expand title panel' : 'Collapse title panel';
 };
 
-toggleBtn.addEventListener('click', () => {
-  setCollapseState(!mainCntEl.classList.contains('is-collapsed'));
-});
+toggleBtn.addEventListener('click', () => {});
 
 const copyText = async value => {
   try {
