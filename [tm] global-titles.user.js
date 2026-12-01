@@ -370,6 +370,8 @@ GM_addStyle(/* css */ `
     }
   `);
 
+// #region Main ui and its Buttons
+
 const mainCntEl = generateElements(
   `
     <div id="cdx-main-cnt" aria-live="polite">
@@ -384,7 +386,6 @@ const mainCntEl = generateElements(
   document.documentElement,
 );
 
-// #region Buttons
 function addButton(graphic, id, ariaLabel, onClick) {
   const btnsCntEl = mainCntEl.querySelector('#btns-cnt');
   const newBtn = generateElements(
@@ -429,6 +430,14 @@ browserPopoverBtn.setAttribute('aria-controls', 'browser-options-popover');
 browserPopoverBtn.setAttribute('aria-expanded', 'false');
 browserPopoverBtn.title = 'Open in another browser or profile';
 
+const titleCntEl = mainCntEl.querySelector('#title');
+const urlCntEl = mainCntEl.querySelector('#url');
+const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
+
+//#endregion
+
+// #region popover ui and its buttons
+
 const browserPopoverEl = generateElements(
   `
     <div
@@ -455,17 +464,12 @@ const browserPopoverEl = generateElements(
           <button class="button browser-popover__action" type="button" data-target-browser="safari" title="Connect this button to Safari">Safari</button>
         </div>
       </section>
-      <p class="browser-popover__hint">Launch actions are not wired up yet.</p>
     </div>
   `,
   mainCntEl,
 );
 
-// #endregion
-
-const titleCntEl = mainCntEl.querySelector('#title');
-const urlCntEl = mainCntEl.querySelector('#url');
-const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
+function addPopoverButton() {}
 
 /**
  * Shows or hides the browser options popover and updates its trigger state.
@@ -491,6 +495,8 @@ document.addEventListener('keydown', event => {
     browserPopoverBtn.focus();
   }
 });
+
+//#endregion
 
 const setCollapseState = isCollapsed => {
   mainCntEl.classList.toggle('is-collapsed', isCollapsed);
