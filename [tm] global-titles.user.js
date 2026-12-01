@@ -341,10 +341,6 @@ GM_addStyle(/* css */ `
           text-transform: uppercase;
         }
 
-        .browser-popover__section + .browser-popover__section {
-          margin-top: 12px;
-        }
-
         .browser-popover__actions {
           display: flex;
           flex-wrap: wrap;
@@ -361,6 +357,9 @@ GM_addStyle(/* css */ `
           padding: 2px;
           border-radius: 8px;
           text-align: left;
+        }
+        .browser-popover__heading {
+          display: none;
         }
 
         .browser-popover__hint {
@@ -382,6 +381,10 @@ GM_addStyle(/* css */ `
 
     @supports (position-area: block-start) {
       #cdx-main-cnt .browser-popover {
+
+        display: flex;
+        gap: 5px;
+
         position-anchor: --cdx-main-toolbar;
         position-area: block-start;
         align-self: end;
@@ -481,11 +484,11 @@ const browserPopoverEl = generateElements(
       hidden
     >
       <section class="browser-popover__section" aria-labelledby="profile-options-heading">
-        <h2 id="profile-options-heading">Browser profiles</h2>
+        <h2 id="profile-options-heading" class="browser-popover__heading">Browser profiles</h2>
         <div id="profile-options-actions" class="browser-popover__actions"></div>
       </section>
       <section class="browser-popover__section" aria-labelledby="other-browsers-heading">
-        <h2 id="other-browsers-heading">Other browsers</h2>
+        <h2 id="other-browsers-heading" class="browser-popover__heading">Other browsers</h2>
         <div id="other-browsers-actions" class="browser-popover__actions"></div>
       </section>
     </div>
