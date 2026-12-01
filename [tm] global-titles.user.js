@@ -6,6 +6,7 @@
 
   const LENGTH_VAL = '10px';
   const BTN_LENGTH_VAL = '30px';
+  const SMALL_BTN_LENGTH_VAL = '10px';
   const FONT_SIZE = '12px';
   const LINE_CLAMP_N = 3;
 
@@ -172,13 +173,19 @@
         transform: translateY(-1px);
       }
 
-      &.is-collapsed #cdx-content {
-        display: none;
-        max-width: 0;
-        opacity: 0;
-        padding-left: 0;
-        padding-right: 0;
-        margin-right: -2px;
+      &.is-collapsed {
+        .button {
+          width: ${SMALL_BTN_LENGTH_VAL};
+          height: ${SMALL_BTN_LENGTH_VAL};
+        }
+        #cdx-content, .button:not(#btn-toggle) {
+          display: none;
+          max-width: 0;
+          opacity: 0;
+          padding-left: 0;
+          padding-right: 0;
+          margin-right: -2px;
+        }
       }
 
       #cdx-content, #cdx-content > * {
