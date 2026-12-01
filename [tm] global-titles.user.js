@@ -1,6 +1,5 @@
 'use strict';
 
-// const titleEl = await waitFor(`title`);
 const titleEl = document.querySelector(`title`);
 
 const LENGTH_VAL = '10px';
@@ -298,7 +297,6 @@ GM_addStyle(/* css */ `
     }
   `);
 
-await waitFor('body');
 const mainCntEl = generateElements(
   `
     <div id="cdx-main-cnt" aria-live="polite">
