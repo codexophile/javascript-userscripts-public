@@ -1,128 +1,127 @@
-(async function () {
-  'use strict';
+'use strict';
 
-  // const titleEl = await waitFor(`title`);
-  const titleEl = document.querySelector(`title`);
+// const titleEl = await waitFor(`title`);
+const titleEl = document.querySelector(`title`);
 
-  const LENGTH_VAL = '10px';
-  const BTN_LENGTH_VAL = '30px';
-  const SMALL_BTN_LENGTH_VAL = '10px';
-  const FONT_SIZE = '12px';
-  const LINE_CLAMP_N = 3;
+const LENGTH_VAL = '10px';
+const BTN_LENGTH_VAL = '30px';
+const SMALL_BTN_LENGTH_VAL = '10px';
+const FONT_SIZE = '12px';
+const LINE_CLAMP_N = 3;
 
-  const CONTENT_LINE_CLAMP_CSS =
-    LINE_CLAMP_N > 0
-      ? `
+const CONTENT_LINE_CLAMP_CSS =
+  LINE_CLAMP_N > 0
+    ? `
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: ${LINE_CLAMP_N};
         line-clamp: ${LINE_CLAMP_N};
       `
-      : `
+    : `
         display: block;
       `;
 
-  function colorToRgbValues(color) {
-    const value = (color || '').trim();
+function colorToRgbValues(color) {
+  const value = (color || '').trim();
 
-    if (!value) {
-      return { r: 120, g: 144, b: 255 };
-    }
-
-    const rgbMatch = value.match(/\d+/g);
-    if (rgbMatch && rgbMatch.length >= 3) {
-      return {
-        r: Number(rgbMatch[0]),
-        g: Number(rgbMatch[1]),
-        b: Number(rgbMatch[2]),
-      };
-    }
-
-    // Support hex colors such as #RGB, #RRGGBB, #RGBA, #RRGGBBAA.
-    if (value.startsWith('#')) {
-      const hex = value.slice(1);
-      const hexToNum = pair => Number.parseInt(pair, 16);
-
-      if (hex.length === 3 || hex.length === 4) {
-        return {
-          r: hexToNum(hex[0] + hex[0]),
-          g: hexToNum(hex[1] + hex[1]),
-          b: hexToNum(hex[2] + hex[2]),
-        };
-      }
-
-      if (hex.length === 6 || hex.length === 8) {
-        return {
-          r: hexToNum(hex.slice(0, 2)),
-          g: hexToNum(hex.slice(2, 4)),
-          b: hexToNum(hex.slice(4, 6)),
-        };
-      }
-    }
-
+  if (!value) {
     return { r: 120, g: 144, b: 255 };
   }
 
-  function applyAccentColor(color) {
-    const { r, g, b } = colorToRgbValues(color);
-    const contrast = r * 0.299 + g * 0.587 + b * 0.114;
-
-    document.documentElement.style.setProperty(
-      '--global-title-accent-rgb',
-      `${r}, ${g}, ${b}`,
-    );
-    document.documentElement.style.setProperty(
-      '--global-title-accent-color',
-      `rgb(${r}, ${g}, ${b})`,
-    );
-    document.documentElement.style.setProperty(
-      '--global-title-accent-soft',
-      `rgba(${r}, ${g}, ${b}, 0.2)`,
-    );
-    document.documentElement.style.setProperty(
-      '--global-title-accent-strong',
-      `rgba(${r}, ${g}, ${b}, 0.9)`,
-    );
-    document.documentElement.style.setProperty(
-      '--global-title-accent-ink',
-      contrast > 176 ? '#0d1117' : '#f6f8ff',
-    );
+  const rgbMatch = value.match(/\d+/g);
+  if (rgbMatch && rgbMatch.length >= 3) {
+    return {
+      r: Number(rgbMatch[0]),
+      g: Number(rgbMatch[1]),
+      b: Number(rgbMatch[2]),
+    };
   }
 
-  function isUsableAccentColor(color) {
-    if (!color) return false;
+  // Support hex colors such as #RGB, #RRGGBB, #RGBA, #RRGGBBAA.
+  if (value.startsWith('#')) {
+    const hex = value.slice(1);
+    const hexToNum = pair => Number.parseInt(pair, 16);
 
-    const normalized = color.toLowerCase().replace(/\s+/g, '');
-    return normalized !== '#000000' && normalized !== 'rgb(0,0,0)';
-  }
-
-  async function resolveAccentColor() {
-    try {
-      const faviconColor = await getAccentColorFromFavicon();
-      if (isUsableAccentColor(faviconColor)) {
-        return faviconColor;
-      }
-    } catch (error) {
-      console.warn('Failed to read favicon accent color:', error);
+    if (hex.length === 3 || hex.length === 4) {
+      return {
+        r: hexToNum(hex[0] + hex[0]),
+        g: hexToNum(hex[1] + hex[1]),
+        b: hexToNum(hex[2] + hex[2]),
+      };
     }
 
-    try {
-      const pageAccentColor = getAccentColor();
-      if (isUsableAccentColor(pageAccentColor)) {
-        return pageAccentColor;
-      }
-    } catch (error) {
-      console.warn('Failed to infer accent color from page styles:', error);
+    if (hex.length === 6 || hex.length === 8) {
+      return {
+        r: hexToNum(hex.slice(0, 2)),
+        g: hexToNum(hex.slice(2, 4)),
+        b: hexToNum(hex.slice(4, 6)),
+      };
     }
-
-    return '#7588ff';
   }
 
-  const accentColor = await resolveAccentColor();
+  return { r: 120, g: 144, b: 255 };
+}
 
-  applyAccentColor(accentColor);
+function applyAccentColor(color) {
+  const { r, g, b } = colorToRgbValues(color);
+  const contrast = r * 0.299 + g * 0.587 + b * 0.114;
 
-  GM_addStyle(/* css */ `
+  document.documentElement.style.setProperty(
+    '--global-title-accent-rgb',
+    `${r}, ${g}, ${b}`,
+  );
+  document.documentElement.style.setProperty(
+    '--global-title-accent-color',
+    `rgb(${r}, ${g}, ${b})`,
+  );
+  document.documentElement.style.setProperty(
+    '--global-title-accent-soft',
+    `rgba(${r}, ${g}, ${b}, 0.2)`,
+  );
+  document.documentElement.style.setProperty(
+    '--global-title-accent-strong',
+    `rgba(${r}, ${g}, ${b}, 0.9)`,
+  );
+  document.documentElement.style.setProperty(
+    '--global-title-accent-ink',
+    contrast > 176 ? '#0d1117' : '#f6f8ff',
+  );
+}
+
+function isUsableAccentColor(color) {
+  if (!color) return false;
+
+  const normalized = color.toLowerCase().replace(/\s+/g, '');
+  return normalized !== '#000000' && normalized !== 'rgb(0,0,0)';
+}
+
+async function resolveAccentColor() {
+  try {
+    const faviconColor = await getAccentColorFromFavicon();
+    if (isUsableAccentColor(faviconColor)) {
+      return faviconColor;
+    }
+  } catch (error) {
+    console.warn('Failed to read favicon accent color:', error);
+  }
+
+  try {
+    const pageAccentColor = getAccentColor();
+    if (isUsableAccentColor(pageAccentColor)) {
+      return pageAccentColor;
+    }
+  } catch (error) {
+    console.warn('Failed to infer accent color from page styles:', error);
+  }
+
+  return '#7588ff';
+}
+
+const accentColor = await resolveAccentColor();
+
+applyAccentColor(accentColor);
+
+GM_addStyle(/* css */ `
     :root {
       --global-title-accent-rgb: 118, 136, 255;
       --global-title-accent-color: rgb(var(--global-title-accent-rgb));
@@ -299,9 +298,9 @@
     }
   `);
 
-  await waitFor('body');
-  const mainCntEl = generateElements(
-    `
+await waitFor('body');
+const mainCntEl = generateElements(
+  `
     <div id="cdx-main-cnt" aria-live="polite">
       <div id="btns-cnt">
         <button id="btn-toggle" class="button" type="button" aria-label="Toggle title panel">⇰</button>
@@ -315,88 +314,85 @@
       </div>
     </div>
   `,
-    document.documentElement,
-  );
+  document.documentElement,
+);
 
-  const titleCntEl = mainCntEl.querySelector('#title');
-  const urlCntEl = mainCntEl.querySelector('#url');
-  const toggleBtn = mainCntEl.querySelector('#btn-toggle');
-  const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
-  const copyUrlBtn = mainCntEl.querySelector('#btn-copy-url');
+const titleCntEl = mainCntEl.querySelector('#title');
+const urlCntEl = mainCntEl.querySelector('#url');
+const toggleBtn = mainCntEl.querySelector('#btn-toggle');
+const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
+const copyUrlBtn = mainCntEl.querySelector('#btn-copy-url');
 
-  const setCollapseState = isCollapsed => {
-    mainCntEl.classList.toggle('is-collapsed', isCollapsed);
-    toggleBtn.textContent = isCollapsed ? '⇱' : '⇰';
-    toggleBtn.title = isCollapsed
-      ? 'Expand title panel'
-      : 'Collapse title panel';
-  };
+const setCollapseState = isCollapsed => {
+  mainCntEl.classList.toggle('is-collapsed', isCollapsed);
+  toggleBtn.textContent = isCollapsed ? '⇱' : '⇰';
+  toggleBtn.title = isCollapsed ? 'Expand title panel' : 'Collapse title panel';
+};
 
-  toggleBtn.addEventListener('click', () => {
-    setCollapseState(!mainCntEl.classList.contains('is-collapsed'));
-  });
+toggleBtn.addEventListener('click', () => {
+  setCollapseState(!mainCntEl.classList.contains('is-collapsed'));
+});
 
-  const copyText = async value => {
+const copyText = async value => {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch (error) {
     try {
-      await navigator.clipboard.writeText(value);
+      GM_setClipboard(value);
       return true;
-    } catch (error) {
-      try {
-        GM_setClipboard(value);
-        return true;
-      } catch (clipboardError) {
-        console.warn('Failed to copy text:', clipboardError);
-        return false;
-      }
+    } catch (clipboardError) {
+      console.warn('Failed to copy text:', clipboardError);
+      return false;
     }
-  };
-
-  copyTitleBtn.addEventListener('click', async () => {
-    const copied = await copyText(document.title);
-    if (copied) {
-      copyTitleBtn.textContent = '✓';
-      setTimeout(() => {
-        copyTitleBtn.textContent = 'T';
-      }, 900);
-    }
-  });
-
-  copyUrlBtn.addEventListener('click', async () => {
-    const copied = await copyText(window.location.href);
-    if (copied) {
-      copyUrlBtn.textContent = '✓';
-      setTimeout(() => {
-        copyUrlBtn.textContent = 'U';
-      }, 900);
-    }
-  });
-
-  mainCntEl.querySelector('#btn-open-in-new').addEventListener('click', () => {
-    window.open(window.location.href, '_blank', 'noopener,noreferrer');
-  });
-
-  setCollapseState(false);
-
-  const triggerContentUpdateAnimation = () => {
-    titleCntEl.classList.remove('is-updating');
-    // Force a reflow so the animation reliably re-triggers on rapid updates.
-    void titleCntEl.offsetWidth;
-    titleCntEl.classList.add('is-updating');
-  };
-
-  let observer = new MutationObserver(main);
-  observer.observe(titleEl, { childList: true, subtree: true });
-  window.addEventListener('urlchange', main);
-  main();
-
-  function main() {
-    const title = document.title;
-    if (!titleCntEl) return;
-    titleCntEl.textContent = title;
-    titleCntEl.title = title;
-    urlCntEl.textContent = window.location.href;
-    urlCntEl.title = window.location.href;
-    urlCntEl.href = window.location.href;
-    triggerContentUpdateAnimation();
   }
-})();
+};
+
+copyTitleBtn.addEventListener('click', async () => {
+  const copied = await copyText(document.title);
+  if (copied) {
+    copyTitleBtn.textContent = '✓';
+    setTimeout(() => {
+      copyTitleBtn.textContent = 'T';
+    }, 900);
+  }
+});
+
+copyUrlBtn.addEventListener('click', async () => {
+  const copied = await copyText(window.location.href);
+  if (copied) {
+    copyUrlBtn.textContent = '✓';
+    setTimeout(() => {
+      copyUrlBtn.textContent = 'U';
+    }, 900);
+  }
+});
+
+mainCntEl.querySelector('#btn-open-in-new').addEventListener('click', () => {
+  window.open(window.location.href, '_blank', 'noopener,noreferrer');
+});
+
+setCollapseState(false);
+
+const triggerContentUpdateAnimation = () => {
+  titleCntEl.classList.remove('is-updating');
+  // Force a reflow so the animation reliably re-triggers on rapid updates.
+  void titleCntEl.offsetWidth;
+  titleCntEl.classList.add('is-updating');
+};
+
+let observer = new MutationObserver(main);
+observer.observe(titleEl, { childList: true, subtree: true });
+window.addEventListener('urlchange', main);
+main();
+
+function main() {
+  const title = document.title;
+  if (!titleCntEl) return;
+  titleCntEl.textContent = title;
+  titleCntEl.title = title;
+  urlCntEl.textContent = window.location.href;
+  urlCntEl.title = window.location.href;
+  urlCntEl.href = window.location.href;
+  triggerContentUpdateAnimation();
+}
