@@ -15,6 +15,8 @@ const graphics = {
   title:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M8.6,17.75V8.6h-3V7h7.7V8.6h-3v9.15H8.6ZM17.2,18q-1.1,0-1.72-0.64T14.85,15.6V11.55H13.5V10.1h1.35V7.93H16.5V10.1h1.85v1.45H16.5v3.7q0,0.57 0.26,0.9q0.26,0.33 0.71,0.33q0.22,0 0.46-0.09t0.46-0.24v1.63q-0.25,0.13-0.55,0.18T17.2,18Z"/></svg>',
   url: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M11,17H7q-2.07,0-3.54-1.46T2,12Q2,9.92 3.46,8.46T7,7h4V9H7Q5.75,9 4.88,9.88T4,12t0.88,2.13T7,15h4v2ZM8,13V11h8v2H8Zm5,4V15h4q1.25,0 2.13-0.88T20,12T19.13,9.88T17,9H13V7h4q2.07,0 3.54,1.46T22,12t-1.46,3.54T17,17H13Z"/></svg>',
+  openInNew:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M8,18q-0.82,0-1.41-0.59T6,16V4Q6,3.17 6.59,2.59T8,2H20q0.83,0 1.41,0.59T22,4V16q0,0.82-0.59,1.41T20,18H8Zm0-2H20V8H13V4H8V16ZM8,4V16V4ZM6,22V20H8v2H6ZM4,6H2Q2,5.18 2.59,4.59T4,4V6Zm6,16V20h2v2H10Zm4,0V20h2v2H14ZM4,20v2q-0.82,0-1.41-0.59T2,20H4ZM2,18V16H4v2H2Zm0-4V12H4v2H2Zm0-4V8H4v2H2ZM18,20h2q0,0.82-0.59,1.41T18,22V20Z"/></svg>',
 };
 
 const CONTENT_LINE_CLAMP_CSS =
@@ -310,7 +312,6 @@ const mainCntEl = generateElements(
   `
     <div id="cdx-main-cnt" aria-live="polite">
       <div id="btns-cnt">
-        <button id="btn-open-in-new" class="button" type="button" aria-label="Open page in new tab">↗</button>
       </div>
       <div id="cdx-content">
         <div id="title"></div>
@@ -321,6 +322,7 @@ const mainCntEl = generateElements(
   document.documentElement,
 );
 
+// #region Buttons
 function addButton(graphic, id, ariaLabel, onClick) {
   const btnsCntEl = mainCntEl.querySelector('#btns-cnt');
   const newBtn = generateElements(
@@ -352,6 +354,11 @@ addButton(graphics.url, 'btn-copy-url', 'Copy page URL', async () => {
 addButton(graphics.title, 'btn-copy-title', 'Copy page title', () => {
   GM_setClipboard(document.title);
 });
+addButton(graphics.openInNew, 'btn-open-in-new', 'Open page in new tab', () => {
+  window.open(window.location.href, '_blank', 'noopener,noreferrer');
+});
+
+// #endregion
 
 const titleCntEl = mainCntEl.querySelector('#title');
 const urlCntEl = mainCntEl.querySelector('#url');
@@ -366,12 +373,6 @@ const setCollapseState = isCollapsed => {
   );
   toggleBtn.title = isCollapsed ? 'Expand title panel' : 'Collapse title panel';
 };
-
-toggleBtn.addEventListener('click', () => {});
-
-mainCntEl.querySelector('#btn-open-in-new').addEventListener('click', () => {
-  window.open(window.location.href, '_blank', 'noopener,noreferrer');
-});
 
 setCollapseState(false);
 
