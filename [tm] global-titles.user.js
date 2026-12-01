@@ -19,6 +19,16 @@ const graphics = {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M8,18q-0.82,0-1.41-0.59T6,16V4Q6,3.17 6.59,2.59T8,2H20q0.83,0 1.41,0.59T22,4V16q0,0.82-0.59,1.41T20,18H8Zm0-2H20V8H13V4H8V16ZM8,4V16V4ZM6,22V20H8v2H6ZM4,6H2Q2,5.18 2.59,4.59T4,4V6Zm6,16V20h2v2H10Zm4,0V20h2v2H14ZM4,20v2q-0.82,0-1.41-0.59T2,20H4ZM2,18V16H4v2H2Zm0-4V12H4v2H2Zm0-4V8H4v2H2ZM18,20h2q0,0.82-0.59,1.41T18,22V20Z"/></svg>',
   browsers:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M4 3h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v12h16V5H4Zm2 2h12v2H6V7Z"/></svg>',
+  main: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M12,17h2V7H10V9h2v8ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Zm0-2H19V5H5V19ZM5,5V19V5Z"/></svg>',
+  private:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M9,17h6V15H11V13h2q0.83,0 1.41-0.59T15,11V9q0-0.83-0.59-1.41T13,7H9V9h4v2H11q-0.82,0-1.41,0.59Q9,12.18 9,13v4ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Zm0-2H19V5H5V19ZM5,5V19V5Z"/></svg>',
+  firefox:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000"><title>firefox</title><path fill="currentColor" d="M504.048 987.288c-215.78 0-386.89-126.3-465.782-306.357c-87.697-200.147-17.683-521.252 138.959-662.986l-6.097 156.546c8.164-9.882 67.73-12.561 77.453.105c31.885-61.772 136.332-108.113 220.25-109.595c-31.945 26.522-105.735 124.029-99.119 174.06c40.665 12.516 103.146 13.079 135.984 15.301c9.958 5.477 8.399 39.996-11.841 67.826c-26.407 36.313-97.068 49.037-97.068 49.037l8.255 105.653l-77.525-37.466c-25.128 63.237 35.209 119.914 97.917 109.186c68.926-11.793 93.463-56.786 141.913-53.975s67.447 29.354 61.052 54.574c-7.578 29.891-59.923 25.082-59.923 25.082c-43.82 69.865-102.32 100.261-197.361 92.19c144.26 119.076 338.109 10.923 387.239-86.49s6.431-241.501-43.041-282.588c58.224 24.922 98.508 50.963 119.421 107.063c11.498-124.9-46.205-266.608-148.991-349.612c193.178 56.003 311.039 205.701 314.342 444.666c3.304 238.964-211.469 487.779-496.037 487.779z"/></svg>',
+  chrome:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1792" height="1792" viewBox="0 0 1792 1792"><path fill="currentColor" d="M893 0q240-2 451 120q232 134 352 372l-742-39q-160-9-294 74.5T475 757L199 333Q327 174 510 87.5T893 0M146 405l337 663q72 143 211 217t293 45l-230 451q-212-33-385-157.5t-272.5-316T0 896q0-267 146-491m1586 169q58 150 59.5 310.5t-48.5 306t-153 272t-246 209.5q-230 133-498 119l405-623q88-131 82.5-290.5T1227 600zm-836 20q125 0 213.5 88.5T1198 896t-88.5 213.5T896 1198t-213.5-88.5T594 896t88.5-213.5T896 594"/></svg>',
+  edge: '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path fill="currentColor" d="M120.1 37.44C161.1 12.23 207.7-.775 255 .002C423 .002 512 123.8 512 219.5c-.1 32.7-13 63.9-35.9 87.2c-22.9 23.2-54 36.5-86.7 37c-75.2 0-91.5-23.1-91.5-32c0-3.8 1.2-6.2 4.8-9.4l1-1.2l.4-1.6c10.5-11.5 15.9-26.2 15.9-41.6c0-78.7-82.2-142.7-184-142.7c-37.54-.3-74.54 8.9-107.52 26.9c27-57.52 82.72-97.6 91.32-103.82c.8-.55.3-.84.3-.84m15.6 318.06c-1.4 30 4.6 60 16.4 87.2c13.6 26.4 32.7 51 56.5 69.3c-59.5-11.5-111.49-43.9-149.4-89.3C21.12 376.3 0 318.4 0 257.9c0-51.2 62.4-94.4 136-94.4c36.6-.6 72.4 10.9 101.8 32.7l-3.6 1.2c-51.5 17.6-98.5 90.7-98.5 158.1M469.8 400l-.7.1c-11.8 18.8-25.9 35.1-42.2 49.5c-30.8 28-68.1 45.5-108.8 49.9c-18.6.3-36.8-3.2-53.8-11.4c-25.6-10.3-47.1-30-61.6-53c-14.4-23.9-21.1-51.7-19-79.6c-.6-20.1 5.4-40.3 15-58.2c13.9 33.1 37.5 61.3 67.6 80.8s65.5 29.5 101.4 28.6c31 .3 62.1-6.7 90.2-20.5l1.9-.9c3.9-2.3 7.7-3.9 11.6 0c4.5 4.9 1.8 9.2-1.2 14c-.2.2-.3.5-.4.7"/></svg>',
+  vivaldi:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21.648 6.808q-3.702 6.421-7.408 12.836c-.397.777-1.366 1.301-2.24 1.356c-.962.102-1.7-.402-2.154-1.254c-1.563-2.684-3.106-5.374-4.66-8.064c-.943-1.633-1.891-3.266-2.83-4.905a2.47 2.47 0 0 1-.06-2.45A2.49 2.49 0 0 1 4.381 3.02a2.39 2.39 0 0 1 2.287 1.281c.697 1.19 2.043 3.83 2.55 4.682A3.92 3.92 0 0 0 12.5 11c2.126.133 3.974-.95 4.21-3.058c0-.164.228-3.178.846-3.962c.619-.784 1.64-1.155 2.606-.893a2.48 2.48 0 0 1 1.814 2.062a2.57 2.57 0 0 1-.343 1.674"/></svg>',
 };
 
 const CONTENT_LINE_CLAMP_CSS =
@@ -176,6 +186,11 @@ GM_addStyle(/* css */ `
         opacity 180ms ease;
       user-select: none;
 
+      svg {
+        width: 100%;
+        height: 100%;
+      }
+
       &:hover {
         box-shadow:
           0 18px 42px var(--shadow-1),
@@ -289,6 +304,12 @@ GM_addStyle(/* css */ `
       }
 
       .browser-popover {
+
+        width: fit-content;
+        min-width: 180px;
+        max-height: 80vh; /* Limits height to 80% of the viewport */
+        overflow-y: auto;
+
         position: absolute;
         right: 0;
         bottom: calc(100% + 10px);
@@ -330,12 +351,13 @@ GM_addStyle(/* css */ `
         }
 
         .browser-popover__action {
-          max-width: fit-content;
+          max-width: ${BTN_LENGTH_VAL};
+          max-height: ${BTN_LENGTH_VAL};
           width: 100%;
           min-height: 34px;
           height: auto;
           justify-content: flex-start;
-          padding: 7px 9px;
+          padding: 2px;
           border-radius: 8px;
           text-align: left;
         }
@@ -449,27 +471,58 @@ const browserPopoverEl = generateElements(
     >
       <section class="browser-popover__section" aria-labelledby="profile-options-heading">
         <h2 id="profile-options-heading">Browser profiles</h2>
-        <div class="browser-popover__actions">
-          <button class="button browser-popover__action" type="button" data-target-profile="profile-1" title="Connect this button to a browser profile">Profile 1</button>
-          <button class="button browser-popover__action" type="button" data-target-profile="profile-2" title="Connect this button to a browser profile">Profile 2</button>
-        </div>
+        <div id="profile-options-actions" class="browser-popover__actions"></div>
       </section>
       <section class="browser-popover__section" aria-labelledby="other-browsers-heading">
         <h2 id="other-browsers-heading">Other browsers</h2>
-        <div class="browser-popover__actions">
-          <button class="button browser-popover__action" type="button" data-target-browser="chrome" title="Connect this button to Chrome">Chrome</button>
-          <button class="button browser-popover__action" type="button" data-target-browser="firefox" title="Connect this button to Firefox">Firefox</button>
-          <button class="button browser-popover__action" type="button" data-target-browser="edge" title="Connect this button to Microsoft Edge">Microsoft Edge</button>
-          <button class="button browser-popover__action" type="button" data-target-browser="brave" title="Connect this button to Brave">Brave</button>
-          <button class="button browser-popover__action" type="button" data-target-browser="safari" title="Connect this button to Safari">Safari</button>
-        </div>
+        <div id="other-browsers-actions" class="browser-popover__actions"></div>
       </section>
     </div>
   `,
   mainCntEl,
 );
 
-function addPopoverButton() {}
+/**
+ * Adds a profile or browser option button to the popover.
+ *
+ * @param {HTMLElement} parentEl - The action container for the button.
+ * @param {string} graphic - The button's visible graphic.
+ * @param {'profile'|'browser'} targetType - The target category for the data attribute.
+ * @param {string} targetName - The target identifier stored on the button.
+ * @returns {HTMLButtonElement} The created button.
+ * @example
+ * ```js
+ * addPopoverButton(profileActionsEl, 'Profile 1', 'profile', 'profile-1');
+ * ```
+ */
+function addPopoverButton(parentEl, graphic, targetType, targetName) {
+  const newBtn = generateElements(
+    `<button class="button browser-popover__action" type="button">
+      ${graphic}
+    </button>`,
+    parentEl,
+  );
+  newBtn.setAttribute(`data-target-${targetType}`, targetName);
+  newBtn.title =
+    targetType === 'profile'
+      ? 'Connect this button to a browser profile'
+      : `Connect this button to ___`;
+  return newBtn;
+}
+
+const profileActionsEl = browserPopoverEl.querySelector(
+  '#profile-options-actions',
+);
+addPopoverButton(profileActionsEl, graphics.main, 'profile', 'profile-1');
+addPopoverButton(profileActionsEl, graphics.private, 'profile', 'profile-2');
+
+const otherBrowserActionsEl = browserPopoverEl.querySelector(
+  '#other-browsers-actions',
+);
+addPopoverButton(otherBrowserActionsEl, graphics.chrome, 'browser', 'chrome');
+addPopoverButton(otherBrowserActionsEl, graphics.firefox, 'browser', 'firefox');
+addPopoverButton(otherBrowserActionsEl, graphics.edge, 'browser', 'edge');
+addPopoverButton(otherBrowserActionsEl, graphics.vivaldi, 'browser', 'vivaldi');
 
 /**
  * Shows or hides the browser options popover and updates its trigger state.
