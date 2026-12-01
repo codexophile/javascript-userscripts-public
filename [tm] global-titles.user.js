@@ -12,6 +12,8 @@ const graphics = {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M5,19V13H7v4h4v2H5Zm12-8V7H13V5h6v6H17Z"/></svg>',
   collapse:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M11,13v6H9V15H5V13h6Zm4-8V9h4v2H13V5h2Z"/></svg>',
+  title:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M8.6,17.75V8.6h-3V7h7.7V8.6h-3v9.15H8.6ZM17.2,18q-1.1,0-1.72-0.64T14.85,15.6V11.55H13.5V10.1h1.35V7.93H16.5V10.1h1.85v1.45H16.5v3.7q0,0.57 0.26,0.9q0.26,0.33 0.71,0.33q0.22,0 0.46-0.09t0.46-0.24v1.63q-0.25,0.13-0.55,0.18T17.2,18Z"/></svg>',
 };
 
 const CONTENT_LINE_CLAMP_CSS =
@@ -307,7 +309,6 @@ const mainCntEl = generateElements(
   `
     <div id="cdx-main-cnt" aria-live="polite">
       <div id="btns-cnt">
-        <button id="btn-copy-title" class="button" type="button" aria-label="Copy page title">T</button>
         <button id="btn-copy-url" class="button" type="button" aria-label="Copy page URL">U</button>
         <button id="btn-open-in-new" class="button" type="button" aria-label="Open page in new tab">↗</button>
       </div>
@@ -337,7 +338,9 @@ function addButton(graphic, id, ariaLabel, onClick) {
   return newBtn;
 }
 
-addButton()
+addButton(graphics.title, 'btn-copy-title', 'Copy page title', () => {
+  GM_setClipboard(document.title);
+});
 
 const toggleBtn = addButton(
   graphics.collapse,
@@ -364,31 +367,6 @@ const setCollapseState = isCollapsed => {
 };
 
 toggleBtn.addEventListener('click', () => {});
-
-const copyText = async value => {
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch (error) {
-    try {
-      GM_setClipboard(value);
-      return true;
-    } catch (clipboardError) {
-      console.warn('Failed to copy text:', clipboardError);
-      return false;
-    }
-  }
-};
-
-copyTitleBtn.addEventListener('click', async () => {
-  const copied = await copyText(document.title);
-  if (copied) {
-    copyTitleBtn.textContent = '✓';
-    setTimeout(() => {
-      copyTitleBtn.textContent = 'T';
-    }, 900);
-  }
-});
 
 copyUrlBtn.addEventListener('click', async () => {
   const copied = await copyText(window.location.href);
