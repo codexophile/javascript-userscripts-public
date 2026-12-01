@@ -14,6 +14,7 @@ const graphics = {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M11,13v6H9V15H5V13h6Zm4-8V9h4v2H13V5h2Z"/></svg>',
   title:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M8.6,17.75V8.6h-3V7h7.7V8.6h-3v9.15H8.6ZM17.2,18q-1.1,0-1.72-0.64T14.85,15.6V11.55H13.5V10.1h1.35V7.93H16.5V10.1h1.85v1.45H16.5v3.7q0,0.57 0.26,0.9q0.26,0.33 0.71,0.33q0.22,0 0.46-0.09t0.46-0.24v1.63q-0.25,0.13-0.55,0.18T17.2,18Z"/></svg>',
+  url: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M11,17H7q-2.07,0-3.54-1.46T2,12Q2,9.92 3.46,8.46T7,7h4V9H7Q5.75,9 4.88,9.88T4,12t0.88,2.13T7,15h4v2ZM8,13V11h8v2H8Zm5,4V15h4q1.25,0 2.13-0.88T20,12T19.13,9.88T17,9H13V7h4q2.07,0 3.54,1.46T22,12t-1.46,3.54T17,17H13Z"/></svg>',
 };
 
 const CONTENT_LINE_CLAMP_CSS =
@@ -309,7 +310,6 @@ const mainCntEl = generateElements(
   `
     <div id="cdx-main-cnt" aria-live="polite">
       <div id="btns-cnt">
-        <button id="btn-copy-url" class="button" type="button" aria-label="Copy page URL">U</button>
         <button id="btn-open-in-new" class="button" type="button" aria-label="Open page in new tab">↗</button>
       </div>
       <div id="cdx-content">
@@ -338,10 +338,6 @@ function addButton(graphic, id, ariaLabel, onClick) {
   return newBtn;
 }
 
-addButton(graphics.title, 'btn-copy-title', 'Copy page title', () => {
-  GM_setClipboard(document.title);
-});
-
 const toggleBtn = addButton(
   graphics.collapse,
   'btn-toggle',
@@ -350,11 +346,16 @@ const toggleBtn = addButton(
     setCollapseState(!mainCntEl.classList.contains('is-collapsed'));
   },
 );
+addButton(graphics.url, 'btn-copy-url', 'Copy page URL', async () => {
+  GM_setClipboard(window.location.href);
+});
+addButton(graphics.title, 'btn-copy-title', 'Copy page title', () => {
+  GM_setClipboard(document.title);
+});
 
 const titleCntEl = mainCntEl.querySelector('#title');
 const urlCntEl = mainCntEl.querySelector('#url');
 const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
-const copyUrlBtn = mainCntEl.querySelector('#btn-copy-url');
 
 const setCollapseState = isCollapsed => {
   mainCntEl.classList.toggle('is-collapsed', isCollapsed);
@@ -367,16 +368,6 @@ const setCollapseState = isCollapsed => {
 };
 
 toggleBtn.addEventListener('click', () => {});
-
-copyUrlBtn.addEventListener('click', async () => {
-  const copied = await copyText(window.location.href);
-  if (copied) {
-    copyUrlBtn.textContent = '✓';
-    setTimeout(() => {
-      copyUrlBtn.textContent = 'U';
-    }, 900);
-  }
-});
 
 mainCntEl.querySelector('#btn-open-in-new').addEventListener('click', () => {
   window.open(window.location.href, '_blank', 'noopener,noreferrer');
