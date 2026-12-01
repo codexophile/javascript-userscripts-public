@@ -529,13 +529,12 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
       params.set('profile', targetName);
     }
 
+    params.set('url', window.location.href);
     // URLSearchParams encodes spaces as "+", but the AHK decoder expects %20
-    const query = params.toString().replace( /\+/g, '%20' );
+    const query = params.toString().replace(/\+/g, '%20');
     const final = `cdx-ahk-protocol://${browserName}/?${query}`;
-
-    console.log( final )
-    // location.replace(final);
-    // console.log(targetType, targetName);
+    console.log(final);
+    location.replace(final);
     return;
     const targetAttr = `data-target-${targetType}`;
     const targetValue = newBtn.getAttribute(targetAttr);
@@ -547,8 +546,8 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
 const profileActionsEl = browserPopoverEl.querySelector(
   '#profile-options-actions',
 );
-addPopoverButton(profileActionsEl, graphics.main, 'profile', 'profile-1');
-addPopoverButton(profileActionsEl, graphics.private, 'profile', 'profile-2');
+addPopoverButton(profileActionsEl, graphics.main, 'profile', 'Default');
+addPopoverButton(profileActionsEl, graphics.private, 'profile', 'Profile 1');
 
 const otherBrowserActionsEl = browserPopoverEl.querySelector(
   '#other-browsers-actions',
