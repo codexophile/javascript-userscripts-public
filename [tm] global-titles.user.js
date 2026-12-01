@@ -17,6 +17,8 @@ const graphics = {
   url: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M11,17H7q-2.07,0-3.54-1.46T2,12Q2,9.92 3.46,8.46T7,7h4V9H7Q5.75,9 4.88,9.88T4,12t0.88,2.13T7,15h4v2ZM8,13V11h8v2H8Zm5,4V15h4q1.25,0 2.13-0.88T20,12T19.13,9.88T17,9H13V7h4q2.07,0 3.54,1.46T22,12t-1.46,3.54T17,17H13Z"/></svg>',
   openInNew:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M8,18q-0.82,0-1.41-0.59T6,16V4Q6,3.17 6.59,2.59T8,2H20q0.83,0 1.41,0.59T22,4V16q0,0.82-0.59,1.41T20,18H8Zm0-2H20V8H13V4H8V16ZM8,4V16V4ZM6,22V20H8v2H6ZM4,6H2Q2,5.18 2.59,4.59T4,4V6Zm6,16V20h2v2H10Zm4,0V20h2v2H14ZM4,20v2q-0.82,0-1.41-0.59T2,20H4ZM2,18V16H4v2H2Zm0-4V12H4v2H2Zm0-4V8H4v2H2ZM18,20h2q0,0.82-0.59,1.41T18,22V20Z"/></svg>',
+  browsers:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="#e3e3e3"><path d="M4 3h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v12h16V5H4Zm2 2h12v2H6V7Z"/></svg>',
 };
 
 const CONTENT_LINE_CLAMP_CSS =
@@ -286,6 +288,66 @@ GM_addStyle(/* css */ `
         color: rgba(255, 255, 255, 0.94);
       }
 
+      .browser-popover {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 10px);
+        max-height: min(70vh, 480px);
+        overflow-y: auto;
+        box-sizing: border-box;
+        padding: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        background: rgba(16, 19, 27, 0.97);
+        box-shadow:
+          0 16px 40px rgba(0, 0, 0, 0.38),
+          0 0 24px var(--shadow-2);
+        color: rgba(255, 255, 255, 0.92);
+        font-size: ${FONT_SIZE};
+        user-select: text;
+
+        &[hidden] {
+          display: none;
+        }
+
+        h2 {
+          margin: 0 0 7px;
+          color: rgba(255, 255, 255, 0.72);
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+        }
+
+        .browser-popover__section + .browser-popover__section {
+          margin-top: 12px;
+        }
+
+        .browser-popover__actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 5px;
+        }
+
+        .browser-popover__action {
+          max-width: fit-content;
+          width: 100%;
+          min-height: 34px;
+          height: auto;
+          justify-content: flex-start;
+          padding: 7px 9px;
+          border-radius: 8px;
+          text-align: left;
+        }
+
+        .browser-popover__hint {
+          margin: 10px 0 0;
+          color: rgba(255, 255, 255, 0.62);
+          font-size: 11px;
+          line-height: 1.4;
+        }
+      }
+
       @media (max-width: 640px) {
         max-width: calc(100vw - 16px);
 
@@ -357,6 +419,47 @@ addButton(graphics.title, 'btn-copy-title', 'Copy page title', () => {
 addButton(graphics.openInNew, 'btn-open-in-new', 'Open page in new tab', () => {
   window.open(window.location.href, '_blank', 'noopener,noreferrer');
 });
+const browserPopoverBtn = addButton(
+  graphics.browsers,
+  'btn-browser-options',
+  'Open browser options',
+  () => setBrowserPopoverState(browserPopoverEl.hidden),
+);
+browserPopoverBtn.setAttribute('aria-controls', 'browser-options-popover');
+browserPopoverBtn.setAttribute('aria-expanded', 'false');
+browserPopoverBtn.title = 'Open in another browser or profile';
+
+const browserPopoverEl = generateElements(
+  `
+    <div
+      id="browser-options-popover"
+      class="browser-popover"
+      role="group"
+      aria-label="Open this page in another browser or profile"
+      hidden
+    >
+      <section class="browser-popover__section" aria-labelledby="profile-options-heading">
+        <h2 id="profile-options-heading">Browser profiles</h2>
+        <div class="browser-popover__actions">
+          <button class="button browser-popover__action" type="button" data-target-profile="profile-1" title="Connect this button to a browser profile">Profile 1</button>
+          <button class="button browser-popover__action" type="button" data-target-profile="profile-2" title="Connect this button to a browser profile">Profile 2</button>
+        </div>
+      </section>
+      <section class="browser-popover__section" aria-labelledby="other-browsers-heading">
+        <h2 id="other-browsers-heading">Other browsers</h2>
+        <div class="browser-popover__actions">
+          <button class="button browser-popover__action" type="button" data-target-browser="chrome" title="Connect this button to Chrome">Chrome</button>
+          <button class="button browser-popover__action" type="button" data-target-browser="firefox" title="Connect this button to Firefox">Firefox</button>
+          <button class="button browser-popover__action" type="button" data-target-browser="edge" title="Connect this button to Microsoft Edge">Microsoft Edge</button>
+          <button class="button browser-popover__action" type="button" data-target-browser="brave" title="Connect this button to Brave">Brave</button>
+          <button class="button browser-popover__action" type="button" data-target-browser="safari" title="Connect this button to Safari">Safari</button>
+        </div>
+      </section>
+      <p class="browser-popover__hint">Launch actions are not wired up yet.</p>
+    </div>
+  `,
+  mainCntEl,
+);
 
 // #endregion
 
@@ -364,8 +467,34 @@ const titleCntEl = mainCntEl.querySelector('#title');
 const urlCntEl = mainCntEl.querySelector('#url');
 const copyTitleBtn = mainCntEl.querySelector('#btn-copy-title');
 
+/**
+ * Shows or hides the browser options popover and updates its trigger state.
+ *
+ * @param {boolean} isOpen - Whether the popover should be visible.
+ * @returns {void}
+ * @example
+ * ```js
+ * setBrowserPopoverState(true);
+ * ```
+ */
+const setBrowserPopoverState = isOpen => {
+  browserPopoverEl.hidden = !isOpen;
+  browserPopoverBtn.setAttribute('aria-expanded', String(isOpen));
+};
+
+document.addEventListener('click', event => {
+  if (!mainCntEl.contains(event.target)) setBrowserPopoverState(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !browserPopoverEl.hidden) {
+    setBrowserPopoverState(false);
+    browserPopoverBtn.focus();
+  }
+});
+
 const setCollapseState = isCollapsed => {
   mainCntEl.classList.toggle('is-collapsed', isCollapsed);
+  if (isCollapsed) setBrowserPopoverState(false);
   toggleBtn.replaceChildren();
   generateElements(
     isCollapsed ? graphics.expand : graphics.collapse,
