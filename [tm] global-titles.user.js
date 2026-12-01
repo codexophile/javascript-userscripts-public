@@ -521,6 +521,26 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
     targetType === 'profile'
       ? 'Connect this button to a browser profile'
       : `Connect this button to ___`;
+  newBtn.addEventListener('click', async () => {
+    let browserName;
+    const params = new URLSearchParams();
+    if (targetType === 'profile') {
+      browserName = await detectBrowserName();
+      params.set('profile', targetName);
+    }
+
+    // URLSearchParams encodes spaces as "+", but the AHK decoder expects %20
+    const query = params.toString().replace( /\+/g, '%20' );
+    const final = `cdx-ahk-protocol://${browserName}/?${query}`;
+
+    console.log( final )
+    // location.replace(final);
+    // console.log(targetType, targetName);
+    return;
+    const targetAttr = `data-target-${targetType}`;
+    const targetValue = newBtn.getAttribute(targetAttr);
+    if (!targetValue) return;
+  });
   return newBtn;
 }
 

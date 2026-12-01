@@ -2230,6 +2230,38 @@ function getVideoInfo(url, options = {}) {
 
 // MARK: Rest
 
+/**
+ * Best-effort detection of the current browser's name.
+ *
+ * Vivaldi intentionally masquerades as Chrome, so it is only detected when it
+ * exposes a "Vivaldi" token in the user agent string or in
+ * `navigator.userAgentData.brands`. When it hides itself, this function
+ * returns "Chrome" for it.
+ *
+ * @returns {Promise<"Vivaldi"|"Brave"|"Edge"|"Opera"|"Firefox"|"Chrome"|"Safari"|"Unknown">}
+ * The detected browser name, or "Unknown" if nothing matched.
+ * @example
+ * const browserName = await detectBrowserName();
+ * console.log(browserName); // e.g. "Vivaldi" or "Chrome"
+ */
+async function detectBrowserName() {
+  const userAgentString = navigator.userAgent;
+
+  /** @type {Array<{brand: string, version: string}>} */
+  const userAgentBrandList = navigator.userAgentData?.brands ?? [];
+  const hasBrand = (/** @type {string} */ brandName) =>
+    userAgentBrandList.some(({ brand }) => brand.includes(brandName));
+
+  if (/Vivaldi/i.test(userAgentString) || hasBrand("Vivaldi")) return "Vivaldi";
+  if (navigator.brave && (await navigator.brave.isBrave())) return "Brave";
+  if (/Edg\//.test(userAgentString)) return "Edge";
+  if (/OPR\//.test(userAgentString)) return "Opera";
+  if (/Firefox\//.test(userAgentString)) return "Firefox";
+  if (/Chrome\//.test(userAgentString)) return "Chrome";
+  if (/Safari\//.test(userAgentString)) return "Safari";
+  return "Unknown";
+}
+
 function getCountryName(code) {
   try {
     const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
