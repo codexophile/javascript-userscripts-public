@@ -1,7 +1,8 @@
 (async function () {
   'use strict';
 
-  const titleEl = await waitFor(`title`);
+  // const titleEl = await waitFor(`title`);
+  const titleEl = document.querySelector(`title`);
 
   const LENGTH_VAL = '10px';
   const BTN_LENGTH_VAL = '30px';
