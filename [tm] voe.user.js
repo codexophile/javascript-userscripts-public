@@ -55,24 +55,32 @@
 
   //* storyboard
   let videoId;
+  const paths = location.pathname.split('/');
   if (document.querySelector('input[name=fileCode]'))
     videoId = document.querySelector('input[name=fileCode]')?.value;
-  else if (location.href.includes('/e/'))
-    videoId = location.href.match(/\/e\/(.+?)(\/|$|#)/)[1];
-  else {
-    videoId = document
-      .querySelector('.jw-preview')
-      .style.backgroundImage.match(/\/cache\/(.+?)_/)[1];
-  }
-  const imageUrl = `https://i.voe.sx/cache/${videoId}_storyboard_L0.jpg`;
+  else if (paths.includes('e')) videoId = paths[paths.indexOf('e') + 1];
+  else videoId = paths[paths.length - 1];
+  // else {
+  //   videoId = document
+  //     .querySelector('.jw-preview')
+  //     .style.backgroundImage.match(/\/cache\/(.+?)_/)[1];
+  // }
+
+  // https://caseyseemavoid.com/cache/pd46jkmwxlrn_storyboard_L0.jpg
+
+  const locationHost = location.host;
+  const imageUrl = `https://${locationHost}/cache/${videoId}_storyboard_L0.jpg`;
+  // const imageUrl = `https://i.voe.sx/cache/${videoId}_storyboard_L0.jpg`;
+  // const imageUrl = `https://${locationHost}/cache/${videoId}?autoplay=1&autostart=1_storyboard_L0.jpg`;
+
+  //https://caseyseemavoid.com/cache/pd46jkmwxlrn_storyboard_L0.jpg
   const vidOnPage = await waitFor('video');
-  const $sbParent = $(`<div id=sbParent></div>`);
-  if (location.href.includes('/e/')) $sbParent.appendTo(document.body);
-  else $sbParent.appendTo(document.body);
-  const storyboardParent = $sbParent[0];
-  console.log(storyboardParent);
+  const sbParentEl = generateElements(
+    `<div id=sbParent></div>`,
+    document.querySelector(`.stream`) || document.body,
+  );
   storyboardV2({
-    parent: storyboardParent,
+    parent: sbParentEl,
     video: vidOnPage,
     imageUrls: [imageUrl],
     columns: 10,
