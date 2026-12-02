@@ -35,7 +35,9 @@ function disableConsoleClear() {
 }
 
 async function repeat(times, repeatWhat) {
+  console.log('dfdfdf');
   for (let index = 0; index < times; index++) {
+    console.log('index in', index);
     await repeatWhat(index);
   }
 }
@@ -2231,6 +2233,53 @@ function getVideoInfo(url, options = {}) {
 // MARK: Rest
 
 /**
+ * Makes an element scroll faster by multiplying the wheel delta.
+ *
+ * Normalizes the wheel delta to pixels, multiplies it, and scrolls the element
+ * manually. If the element is already at its scroll limit in the wheel's
+ * direction, the event is left alone so the page can scroll normally
+ * (scroll chaining).
+ *
+ * @param {HTMLElement} scrollableElement - The element whose wheel scrolling should be amplified.
+ * @param {number} [scrollMultiplier=3] - How many times faster than normal to scroll.
+ * @returns {() => void} A function that removes the listener and restores default behavior.
+ */
+function amplifyWheelScrolling(scrollableElement, scrollMultiplier = 3) {
+  const PIXELS_PER_LINE = 16;
+
+  /**
+   * Handles a wheel event on the element.
+   *
+   * @param {WheelEvent} wheelEvent - The wheel event to process.
+   * @returns {void}
+   */
+  function handleWheelEvent(wheelEvent) {
+    // Respect pinch-zoom (ctrl+wheel) and horizontal-only gestures.
+    if (wheelEvent.ctrlKey || wheelEvent.deltaY === 0) return;
+
+    // deltaMode: 0 = pixels, 1 = lines, 2 = pages
+    const deltaInPixels =
+      wheelEvent.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? wheelEvent.deltaY * PIXELS_PER_LINE
+        : wheelEvent.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? wheelEvent.deltaY * scrollableElement.clientHeight
+          : wheelEvent.deltaY;
+
+    const maxScrollTop = scrollableElement.scrollHeight - scrollableElement.clientHeight;
+    const isAtTop = scrollableElement.scrollTop <= 0 && deltaInPixels < 0;
+    const isAtBottom = scrollableElement.scrollTop >= maxScrollTop - 1 && deltaInPixels > 0;
+    if (isAtTop || isAtBottom) return; // let the parent/page scroll
+
+    wheelEvent.preventDefault();
+    scrollableElement.scrollTop += deltaInPixels * scrollMultiplier;
+  }
+
+  scrollableElement.addEventListener("wheel", handleWheelEvent, { passive: false });
+  return () => scrollableElement.removeEventListener("wheel", handleWheelEvent);
+}
+
+
+/**
  * Best-effort detection of the current browser's name.
  *
  * Vivaldi intentionally masquerades as Chrome, so it is only detected when it
@@ -2252,14 +2301,14 @@ async function detectBrowserName() {
   const hasBrand = (/** @type {string} */ brandName) =>
     userAgentBrandList.some(({ brand }) => brand.includes(brandName));
 
-  if (/Vivaldi/i.test(userAgentString) || hasBrand("Vivaldi")) return "Vivaldi";
-  if (navigator.brave && (await navigator.brave.isBrave())) return "Brave";
-  if (/Edg\//.test(userAgentString)) return "Edge";
-  if (/OPR\//.test(userAgentString)) return "Opera";
-  if (/Firefox\//.test(userAgentString)) return "Firefox";
-  if (/Chrome\//.test(userAgentString)) return "Chrome";
-  if (/Safari\//.test(userAgentString)) return "Safari";
-  return "Unknown";
+  if (/Vivaldi/i.test(userAgentString) || hasBrand('Vivaldi')) return 'Vivaldi';
+  if (navigator.brave && (await navigator.brave.isBrave())) return 'Brave';
+  if (/Edg\//.test(userAgentString)) return 'Edge';
+  if (/OPR\//.test(userAgentString)) return 'Opera';
+  if (/Firefox\//.test(userAgentString)) return 'Firefox';
+  if (/Chrome\//.test(userAgentString)) return 'Chrome';
+  if (/Safari\//.test(userAgentString)) return 'Safari';
+  return 'Unknown';
 }
 
 function getCountryName(code) {
@@ -4360,11 +4409,19 @@ function markVideoItems(mainElSelector, durationElSelector, qualityElSelector) {
   waitForEach(mainElSelector, async videoItemEl => {
     const durationEl = videoItemEl.querySelector(durationElSelector);
     if (!durationEl) {
+      console.log(`Duration element not found for video item:`, videoItemEl);
       markAsErrored(videoItemEl);
       return;
     }
-    const duration = toSeconds(getOwnText(durationEl));
+    const durationText = getOwnText(durationEl);
+    if (!durationText) {
+      console.log(`Duration text is empty for video item:`, videoItemEl);
+      markAsErrored(videoItemEl);
+      return;
+    }
+    const duration = toSeconds(durationText);
     if (isNaN(duration)) {
+      console.log(`Duration is not a number:`, duration);
       markAsErrored(videoItemEl);
       return;
     }
@@ -4598,14 +4655,19 @@ function restartOnUnmute(toggleMuteBtnQuery) {
   });
 }
 
-function getCastMembersFormatted(castElsQuery) {
+function getCastMembers(castElsQuery, returnFormatted = true) {
   const castEls = document.querySelectorAll(castElsQuery);
   if (castEls.length === 0) {
     alert('No cast element found.');
     return;
   }
   const cast = [...castEls]
-    .map(castEl => '@' + castEl.textContent.trim().replaceAll(' ', '_'))
+    .map(castEl => {
+      const prefix = returnFormatted ? '@' : '';
+      let string = prefix + castEl.textContent.trim();
+      if (returnFormatted) string = string.replaceAll(' ', '_');
+      return string;
+    })
     .join(', ');
-  return `[${cast}]`;
+  return returnFormatted ? `[${cast}]` : cast;
 }
