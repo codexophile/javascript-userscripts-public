@@ -120,6 +120,7 @@ waitForEach('#row-01.btns-container-row', async btnsContainerEl => {
         animation: true,
         closeOnEscape: true,
         closeOnOutsideClick: true,
+        amplifyWheelScrolling: true,
       });
 
       modal.setTitle(headerLink);
