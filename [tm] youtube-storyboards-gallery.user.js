@@ -124,6 +124,7 @@ thisTabButton.addEventListener('click', async () => {
   });
 
   const modalBody = generateElements('<div></div>');
+  console.log('ggg');
   const modal = new ModalBox({
     width: '95vw',
     backgroundColor: '#f0f0f0',
@@ -131,6 +132,7 @@ thisTabButton.addEventListener('click', async () => {
     animation: true,
     closeOnEscape: true,
     closeOnOutsideClick: true,
+    amplifyWheelScrolling: true,
   });
   modal.setTitle('YouTube storyboard gallery');
   modal.setContent(modalBody);
