@@ -1065,6 +1065,10 @@ class ModalBox {
           : true,
       lockPageScroll:
         options.lockPageScroll !== undefined ? options.lockPageScroll : true,
+      amplifyWheelScrolling:
+        options.amplifyWheelScrolling !== undefined
+          ? options.amplifyWheelScrolling
+          : false,
     };
 
     this.createStyles();
@@ -1151,6 +1155,9 @@ class ModalBox {
       }
       if (this.options.lockPageScroll) this.restorePageScroll();
     });
+    if (this.options.amplifyWheelScrolling) {
+      amplifyWheelScrolling(this.bodyElement, 4);
+    }
   }
 
   setupEventListeners() {
