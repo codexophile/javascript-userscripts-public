@@ -528,6 +528,9 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
       browserName = await detectBrowserName();
       params.set('profile', targetName);
     }
+    if (targetType === 'browser') {
+      browserName = targetName;
+    }
 
     params.set('url', window.location.href);
     // URLSearchParams encodes spaces as "+", but the AHK decoder expects %20
