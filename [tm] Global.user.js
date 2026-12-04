@@ -152,12 +152,15 @@ generateElements(`<button>🐞</button>`, toolsPopoverEl).addEventListener(
   'click',
   () => {
     alert();
-    try {
-      debugger;
-    } catch (error) {
-      alert(error.message);
-      console.log(error.message);
-    }
+    debugger;
+  },
+);
+generateElements(`<button>🐞⌚</button>`, toolsPopoverEl).addEventListener(
+  'click',
+  async () => {
+    await asyncTimeout(4000);
+    alert();
+    debugger;
   },
 );
 
