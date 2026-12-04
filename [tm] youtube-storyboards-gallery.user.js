@@ -11,13 +11,13 @@ GM_addStyle(`
       &, .container {
         display: flex;
         flex-direction: column;
-        max-height: 80vh;
+        max-height: 70vh;
         overflow-y: auto;
         padding: 10px;
 
         .container {
           width: 1000px;
-          height: 1000px;
+          /* height: 1000px; */
           flex-direction: row;
           flex-wrap: wrap;
 
