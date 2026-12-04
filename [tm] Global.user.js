@@ -730,15 +730,12 @@ async function reloadRss() {
   const locationHost = location.host;
   const possibleWebsiteUrlsArr = [location.href];
   if (isAYoutubeUrl(location.href)) {
-    console.log('isyoutube');
     let rssUrl, channelUid, channelVanityId;
     if (isAYoutubeChannelUrl(location.href)) {
-      console.log('is channel');
       const channelDetails = await getCurrentChannelDetails();
       channelUid = channelDetails?.channelUid;
       channelVanityId = channelDetails?.vanityId;
     } else if (isAYoutubeVideoUrl(location.href)) {
-      console.log('is video');
       const ytDetails = await getCurrentVideoDetails();
       channelUid = ytDetails?.channelUid;
       channelVanityId = ytDetails?.channelVanityId;
@@ -837,11 +834,9 @@ async function reloadRss() {
       console.error('[FreshRSS check]', err);
     }
     if (matches.length) {
-      console.log(possibleWebsiteUrlsArr, 'is subscribed:', matches);
       hasRss = true;
       subscribed = true;
     } else {
-      console.log(possibleWebsiteUrlsArr, 'is not subscribed', matches);
       subscribed = false;
     }
 
