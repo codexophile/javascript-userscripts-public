@@ -20,18 +20,253 @@ async function getVideoFileSize(videoUrl) {
 }
 //  MARK: Advanced
 
-function reEnableConsole() {
-  const tempIframeEl = document.createElement('iframe');
-  tempIframeEl.style.display = 'none';
-  document.body.appendChild(tempIframeEl);
-  window.console = tempIframeEl.contentWindow.console;
-  //? removing the following line because it made this function completely stop working
-  // tempIframeEl.remove();
+/**
+ * Identifies which kind of debugging obstruction was blocked.
+ *
+ * @typedef {'window.close' | 'console.clear' | 'navigation'} BlockedObstructionKind
+ */
+
+/**
+ * Details about a single blocked obstruction, passed to the report listener.
+ *
+ * @typedef {Object} BlockedObstructionReport
+ * @property {BlockedObstructionKind} obstructionKind - Which API call was blocked.
+ * @property {string} [attemptedDestinationUrl] - For `'navigation'` reports, the
+ *   URL the page tried to navigate to (absent when the fallback strategy is used).
+ * @property {string} [navigationType] - For `'navigation'` reports, the Navigation
+ *   API type: `'push'`, `'replace'`, or `'reload'`.
+ */
+
+/**
+ * Callback invoked each time a blocked obstruction is attempted.
+ *
+ * @callback BlockedObstructionListener
+ * @param {BlockedObstructionReport} blockedObstructionReport - What was blocked.
+ * @returns {void}
+ */
+
+/**
+ * Configuration options for {@link disableDebuggingObstructions}.
+ *
+ * @typedef {Object} DisableDebuggingObstructionsOptions
+ * @property {Window} [targetWindow=window] - The window to protect. In a userscript
+ *   with `@grant` set, pass `unsafeWindow` so the page's own scripts are affected.
+ * @property {boolean} [shouldBlockWindowClose=true] - Neutralize `window.close()`.
+ * @property {boolean} [shouldBlockConsoleClear=true] - Neutralize `console.clear()`.
+ * @property {boolean} [shouldBlockScriptedNavigation=true] - Cancel navigations that
+ *   the page starts by itself (`location.href = ...`, `location.replace()`,
+ *   `location.assign()`, `location.reload()`, `form.submit()`, etc.). Navigations
+ *   you start yourself (link clicks, the address bar) are not blocked.
+ * @property {BlockedObstructionListener} [onObstructionBlocked] - Optional listener
+ *   fired for every blocked attempt, useful for logging.
+ */
+
+/**
+ * Replaces a member of an object with a blocked implementation exposed through an
+ * accessor property, so later reassignment attempts (`obj.member = ...`) are
+ * silently ignored instead of throwing in strict mode.
+ *
+ * @param {object} targetObject - The object that owns the member (e.g. `window`, `console`).
+ * @param {string} memberName - Name of the member to replace (e.g. `'close'`).
+ * @param {Function} blockedImplementation - Function to expose in place of the original.
+ * @returns {() => void} A function that restores the original member.
+ */
+function replaceMemberWithBlockedImplementation(targetObject, memberName, blockedImplementation) {
+  /** Descriptor of the original own property, or `undefined` if it was inherited. */
+  const originalPropertyDescriptor = Object.getOwnPropertyDescriptor(targetObject, memberName);
+
+  Object.defineProperty(targetObject, memberName, {
+    configurable: true,
+    enumerable: originalPropertyDescriptor ? originalPropertyDescriptor.enumerable : true,
+    get: () => blockedImplementation,
+    set: () => {
+      // Intentionally ignore attempts to reassign the member.
+    },
+  });
+
+  /**
+   * Restores the member to its original state.
+   *
+   * @returns {void}
+   */
+  function restoreOriginalMember() {
+    if (originalPropertyDescriptor) {
+      Object.defineProperty(targetObject, memberName, originalPropertyDescriptor);
+    } else {
+      delete targetObject[memberName];
+    }
+  }
+
+  return restoreOriginalMember;
 }
 
-function disableConsoleClear() {
-  const console = window.console;
-  console.clear = () => {};
+/**
+ * Blocks scripted navigations using the Navigation API (Chromium browsers).
+ * Same-document navigations (hash changes, `history.pushState`), downloads, and
+ * user-initiated navigations are allowed through so SPAs and normal browsing
+ * keep working.
+ *
+ * @param {Window & { navigation: any }} targetWindow - Window exposing `navigation`.
+ * @param {BlockedObstructionListener} reportBlockedObstruction - Report callback.
+ * @returns {() => void} A function that removes the navigation blocker.
+ */
+function blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObstruction) {
+  /**
+   * Cancels the navigation if it was started by page script and leaves the document.
+   *
+   * @param {any} navigateEvent - The Navigation API `navigate` event.
+   * @returns {void}
+   */
+  function handleNavigateEvent(navigateEvent) {
+    const isLeavingCurrentDocument = !navigateEvent.destination.sameDocument;
+    const isStartedByPageScript = !navigateEvent.userInitiated;
+    const isDownload = navigateEvent.downloadRequest !== null;
+
+    if (!isLeavingCurrentDocument || !isStartedByPageScript || isDownload) return;
+    if (!navigateEvent.cancelable) return;
+
+    navigateEvent.preventDefault();
+    reportBlockedObstruction({
+      obstructionKind: 'navigation',
+      attemptedDestinationUrl: navigateEvent.destination.url,
+      navigationType: navigateEvent.navigationType,
+    });
+  }
+
+  targetWindow.navigation.addEventListener('navigate', handleNavigateEvent);
+
+  return function removeNavigationBlocker() {
+    targetWindow.navigation.removeEventListener('navigate', handleNavigateEvent);
+  };
+}
+
+/**
+ * Fallback for browsers without the Navigation API: asks the browser to show its
+ * "Leave site?" prompt before the page unloads. Weaker than the Navigation API
+ * approach: browsers only show the prompt after the user has interacted with the
+ * page, and you must click "Stay" yourself.
+ *
+ * @param {Window} targetWindow - The window to guard.
+ * @param {BlockedObstructionListener} reportBlockedObstruction - Report callback.
+ * @returns {() => void} A function that removes the fallback handler.
+ */
+function blockScriptedNavigationWithBeforeUnloadPrompt(targetWindow, reportBlockedObstruction) {
+  /**
+   * Requests the "Leave site?" confirmation dialog.
+   *
+   * @param {BeforeUnloadEvent} beforeUnloadEvent - The unload event.
+   * @returns {void}
+   */
+  function handleBeforeUnloadEvent(beforeUnloadEvent) {
+    beforeUnloadEvent.preventDefault();
+    beforeUnloadEvent.returnValue = '';
+    reportBlockedObstruction({ obstructionKind: 'navigation' });
+  }
+
+  targetWindow.addEventListener('beforeunload', handleBeforeUnloadEvent);
+
+  return function removeBeforeUnloadFallback() {
+    targetWindow.removeEventListener('beforeunload', handleBeforeUnloadEvent);
+  };
+}
+
+/**
+ * Neutralizes common page behaviors that get in the way of debugging:
+ * `window.close()`, `console.clear()`, and scripted navigation
+ * (`location.href = ...`, `location.replace()`, `location.assign()`,
+ * `location.reload()`).
+ *
+ * `location.href`, `location.replace`, and friends are unforgeable in browsers and
+ * cannot be overridden, so navigation is handled by cancelling the navigation
+ * itself via the Navigation API (with a `beforeunload` prompt fallback).
+ *
+ * Limitations:
+ * - Run as early as possible (`@run-at document-start` in a userscript), since
+ *   references captured before this runs (`const c = console.clear`) keep the real function.
+ * - Only the given window is affected; call it separately for other frames.
+ * - Does not stop `debugger;` statements, `<meta http-equiv="refresh">`, or
+ *   `window.open()`.
+ *
+ * @param {DisableDebuggingObstructionsOptions} [options={}] - Optional configuration.
+ * @returns {() => void} A function that undoes everything this call installed.
+ *
+ * @example
+ * // Block everything and log each attempt
+ * const restoreDebuggingObstructions = disableDebuggingObstructions({
+ *   onObstructionBlocked: (report) => console.warn('Blocked:', report),
+ * });
+ *
+ * // Later, to restore original behavior:
+ * restoreDebuggingObstructions();
+ *
+ * @example
+ * // Userscript usage (requires `@grant unsafeWindow` and `@run-at document-start`)
+ * disableDebuggingObstructions({
+ *   targetWindow: unsafeWindow,
+ *   shouldBlockScriptedNavigation: false, // keep redirects working, e.g. for logins
+ * });
+ */
+function disableDebuggingObstructions(options = {}) {
+  const {
+    targetWindow = window,
+    shouldBlockWindowClose = true,
+    shouldBlockConsoleClear = true,
+    shouldBlockScriptedNavigation = true,
+    onObstructionBlocked,
+  } = options;
+
+  /** Collected undo functions, executed together by the returned restore function. */
+  const restoreActions = [];
+
+  /**
+   * Forwards a blocked-obstruction report to the optional user listener.
+   *
+   * @param {BlockedObstructionReport} blockedObstructionReport - What was blocked.
+   * @returns {void}
+   */
+  function reportBlockedObstruction(blockedObstructionReport) {
+    if (typeof onObstructionBlocked === 'function') {
+      onObstructionBlocked(blockedObstructionReport);
+    }
+  }
+
+  if (shouldBlockWindowClose) {
+    restoreActions.push(
+      replaceMemberWithBlockedImplementation(targetWindow, 'close', function blockedWindowClose() {
+        reportBlockedObstruction({ obstructionKind: 'window.close' });
+      }),
+    );
+  }
+
+  if (shouldBlockConsoleClear) {
+    restoreActions.push(
+      replaceMemberWithBlockedImplementation(targetWindow.console, 'clear', function blockedConsoleClear() {
+        reportBlockedObstruction({ obstructionKind: 'console.clear' });
+      }),
+    );
+  }
+
+  if (shouldBlockScriptedNavigation) {
+    const hasNavigationApi = typeof targetWindow.navigation?.addEventListener === 'function';
+    restoreActions.push(
+      hasNavigationApi
+        ? blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObstruction)
+        : blockScriptedNavigationWithBeforeUnloadPrompt(targetWindow, reportBlockedObstruction),
+    );
+  }
+
+  /**
+   * Undoes every change made by this call.
+   *
+   * @returns {void}
+   */
+  function restoreDebuggingObstructions() {
+    while (restoreActions.length > 0) {
+      restoreActions.pop()();
+    }
+  }
+
+  return restoreDebuggingObstructions;
 }
 
 async function repeat(times, repeatWhat) {
@@ -2265,19 +2500,22 @@ function amplifyWheelScrolling(scrollableElement, scrollMultiplier = 3) {
           ? wheelEvent.deltaY * scrollableElement.clientHeight
           : wheelEvent.deltaY;
 
-    const maxScrollTop = scrollableElement.scrollHeight - scrollableElement.clientHeight;
+    const maxScrollTop =
+      scrollableElement.scrollHeight - scrollableElement.clientHeight;
     const isAtTop = scrollableElement.scrollTop <= 0 && deltaInPixels < 0;
-    const isAtBottom = scrollableElement.scrollTop >= maxScrollTop - 1 && deltaInPixels > 0;
+    const isAtBottom =
+      scrollableElement.scrollTop >= maxScrollTop - 1 && deltaInPixels > 0;
     if (isAtTop || isAtBottom) return; // let the parent/page scroll
 
     wheelEvent.preventDefault();
     scrollableElement.scrollTop += deltaInPixels * scrollMultiplier;
   }
 
-  scrollableElement.addEventListener("wheel", handleWheelEvent, { passive: false });
-  return () => scrollableElement.removeEventListener("wheel", handleWheelEvent);
+  scrollableElement.addEventListener('wheel', handleWheelEvent, {
+    passive: false,
+  });
+  return () => scrollableElement.removeEventListener('wheel', handleWheelEvent);
 }
-
 
 /**
  * Best-effort detection of the current browser's name.
