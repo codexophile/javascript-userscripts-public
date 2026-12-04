@@ -20,22 +20,33 @@ const queryForMenuTriggerEls = menuTriggerSelectorArr.join(', ');
 const ITEM_DIMENSIONS = '25px';
 
 GM_addStyle(`
+
       #buttonsContainerMain {
+
         display: none;
         z-index: 1;
+
+
         a {
           text-decoration: none;
         }
+
       }
+
       :is(${queryForThumbEls}):hover #buttonsContainerMain {
 
-        display: flex;
-        flex-direction: column;
+          display: flex;
+
+          flex-direction: column;
+
 
         .btns-container-row {
+
           display: flex;
           flex-direction: row;
           gap: 5px;
+          align-items: center;
+
 
           & > * {
             font-size: 20px;
@@ -44,8 +55,12 @@ GM_addStyle(`
             display: flex;
             align-items: center;
             justify-content: center;
-            background-color: white;
+            background-color: rgb(0 0 0 / 84%);
+            border-radius: 5px;
+            padding: 3px;
+            border: none;
           }
+
         }
 
       }
@@ -81,7 +96,6 @@ waitForEach(queryForThumbEls, thumbEl => {
   const isNested = thumbEl.closest(queryForThumbEls) !== thumbEl;
   if (isNested) return; // skip if it's a nested thumbnail element
   // if (thumbEl.querySelector(queryForThumbEls)) return; // skip if it has a child thumbnail element
-
 
   const btnsContainerMainEl = createButtonsContainer(thumbEl);
   const linkEl = thumbEl.querySelector('a');
@@ -159,7 +173,7 @@ function setPreviewImgHref(btnEl, thumbEl) {
 }
 
 async function addLinkToVideos(thumbEl, parentEl) {
-  const newEl = generateElements(`<a>🗁</a>`, parentEl);
+  const newEl = generateElements(`<a>🖿</a>`, parentEl);
   newEl.target = '_blank';
   newEl.id = 'linkToVids';
   style(newEl, `text-decoration: none;`);
@@ -173,14 +187,14 @@ async function setLinkToVidsHref(targetEl, thumbEl) {
   const prefetched = await getLinkToChannel(thumbEl);
   if (prefetched) {
     targetEl.href = `${prefetched}/videos`;
-    targetEl.textContent = '🗁';
+    targetEl.textContent = '🖿';
     return;
   }
   try {
     const linkToChannel = await getLinkToChannel(thumbEl);
     if (!linkToChannel) throw new Error('Channel link is unavailable');
     targetEl.href = `${linkToChannel}/videos`;
-    targetEl.textContent = '🗁';
+    targetEl.textContent = '🖿';
   } catch (error) {
     console.error('[YouTube] Failed to resolve channel videos link:', error);
     targetEl.removeAttribute('href');
