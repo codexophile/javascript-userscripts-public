@@ -100,7 +100,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
   } = options;
 
   const css = `
-  .collapsible-container {
+    .collapsible-container {
       font-family: Arial, sans-serif;
       position: fixed;
       bottom: ${bottom};
@@ -115,8 +115,9 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       z-index: 10000;
       resize: both;
       border: 1px solid #404040;
-  }
-  .collapsible-popover {
+    }
+
+    .collapsible-popover {
       max-height: 75vh;
       margin: 0;
       border: 1px solid #404040;
@@ -126,34 +127,48 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       color: ${textColor};
       scrollbar-color: #888888 ${contentBgColor};
       scrollbar-width: thin;
-  }
-  .collapsible-popover .link-wrapper {
+
+      * {
+        color: ${textColor};
+        text-decoration: none;
+      }
+
+      button {
+        background-color: ${backgroundColor};
+      }
+    }
+
+    .collapsible-popover .link-wrapper {
       flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
       height: auto;
-  }
-  .collapsible-popover > button {
+    }
+
+    .collapsible-popover > button {
       flex: 0 0 auto;
-  }
-  .collapsible-popover-inner {
+    }
+
+    .collapsible-popover-inner {
       display: flex;
       flex-direction: column;
       flex-wrap: wrap;
       gap: 4px;
       padding: 1rem;
-  }
+    }
 
-  .collapsible-container.expanded {
+    .collapsible-container.expanded {
       width: ${width};
       overflow: visible;
-  }
-  .collapsible-container:not(.expanded) {
-    width: ${collapsedWidth} !important;
-    min-width: ${collapsedWidth};
-    overflow: hidden;
-  }
-  .collapsible-toggler {
+    }
+
+    .collapsible-container:not(.expanded) {
+      width: ${collapsedWidth} !important;
+      min-width: ${collapsedWidth};
+      overflow: hidden;
+    }
+
+    .collapsible-toggler {
       writing-mode: vertical-rl;
       text-orientation: mixed;
       transform: rotate(180deg);
@@ -170,11 +185,13 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       align-items: center;
       min-width: ${collapsedWidth};
       user-select: none;
-  }
-  .collapsible-toggler:hover {
+    }
+
+    .collapsible-toggler:hover {
       background-color: ${hoverColor};
-  }
-  .collapsible-content {
+    }
+
+    .collapsible-content {
       flex-grow: 1;
       overflow: auto;
       transition: ${transition};
@@ -185,15 +202,18 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       align-content: flex-start;
       padding: 3px;
       box-sizing: border-box;
-  }
-  .collapsible-container:not(.expanded) .collapsible-content,
-  .collapsible-container:not(.expanded) .resize-handle {
-    display: none;
-  }
-  .collapsible-content > * {
+    }
+
+    .collapsible-container:not(.expanded) .collapsible-content,
+    .collapsible-container:not(.expanded) .resize-handle {
+      display: none;
+    }
+
+    .collapsible-content > * {
       margin: 3px;
-  }
-  .collapsible-content .button-like {
+    }
+
+    .collapsible-content .button-like {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -208,29 +228,35 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       font: inherit;
       position: relative;
       transition: background-color 0.2s, border-color 0.2s, transform 0.2s;
-  }
-  .collapsible-content .button-like:hover,
-  .collapsible-content .button-like:focus-visible {
+    }
+
+    .collapsible-content .button-like:hover,
+    .collapsible-content .button-like:focus-visible {
       background-color: ${hoverColor};
       border-color: #606060;
       outline: none;
-  }
-  .collapsible-content .button-like:active {
+    }
+
+    .collapsible-content .button-like:active {
       transform: scale(0.94);
-  }
-  .collapsible-content .button-like.flex {
+    }
+
+    .collapsible-content .button-like.flex {
       width: max-content;
       gap: 3px;
-  }
-  .collapsible-content .button-like.flex img {
+    }
+
+    .collapsible-content .button-like.flex img {
       max-width: 30px;
       max-height: 30px;
-  }
-  .button-like > * {
-    filter: drop-shadow(3px 5px 2px rgba(0, 0, 0, 0.6));
-    max-width: 100%;
-  }
-  .collapsible-container .popup {
+    }
+
+    .button-like > * {
+      filter: drop-shadow(3px 5px 2px rgba(0, 0, 0, 0.6));
+      max-width: 100%;
+    }
+
+    .collapsible-container .popup {
       display: none;
       position: absolute;
       left: 0px;
@@ -241,16 +267,18 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       border: 1px solid #404040;
       border-radius: 4px;
       padding: 10px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
       z-index: 1001;
       overflow: auto;
       text-wrap: nowrap;
       color: ${textColor};
-  }
-  .collapsible-container .popup.visible {
+    }
+
+    .collapsible-container .popup.visible {
       display: block;
-  }
-  .collapsible-container .resize-handle {
+    }
+
+    .collapsible-container .resize-handle {
       position: absolute;
       width: 10px;
       height: 10px;
@@ -258,23 +286,26 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       right: 0;
       bottom: 0;
       cursor: se-resize;
-  }
-  
-  /* Scrollbar styling for dark mode */
-  .collapsible-content::-webkit-scrollbar {
+    }
+
+    /* Scrollbar styling for dark mode */
+    .collapsible-content::-webkit-scrollbar {
       width: 8px;
       height: 8px;
-  }
-  .collapsible-content::-webkit-scrollbar-track {
+    }
+
+    .collapsible-content::-webkit-scrollbar-track {
       background: ${backgroundColor};
-  }
-  .collapsible-content::-webkit-scrollbar-thumb {
+    }
+
+    .collapsible-content::-webkit-scrollbar-thumb {
       background: #505050;
       border-radius: 4px;
-  }
-  .collapsible-content::-webkit-scrollbar-thumb:hover {
+    }
+
+    .collapsible-content::-webkit-scrollbar-thumb:hover {
       background: #606060;
-  }
+    }
 `;
 
   if (GM_addStyle) {
@@ -1412,4 +1443,5 @@ function addCheckboxWithLabel(
   );
 
   checkboxEl.addEventListener('change', onchange);
+  return checkboxEl;
 }
