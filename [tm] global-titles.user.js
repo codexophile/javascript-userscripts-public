@@ -598,7 +598,7 @@ const setCollapseState = isCollapsed => {
   toggleBtn.title = isCollapsed ? 'Expand title panel' : 'Collapse title panel';
 };
 
-setCollapseState(false);
+setCollapseState(isInIframe() ? true : false);
 
 const triggerContentUpdateAnimation = () => {
   titleCntEl.classList.remove('is-updating');
