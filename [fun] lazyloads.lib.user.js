@@ -355,12 +355,12 @@ function lazyLoad(load, ...items) {
   if (typeof load !== 'function') {
     throw new TypeError('lazyLoad: load must be a function');
   }
-
   const elements = items.filter(item => item instanceof Element);
   let stopped = false;
   const loaded = new WeakSet();
 
   const loadElement = element => {
+    console.log(element);
     if (stopped || loaded.has(element)) return;
     loaded.add(element);
     observer?.unobserve(element);
