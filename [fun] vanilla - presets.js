@@ -1193,8 +1193,8 @@ class ModalBox {
 
   setupEventListeners() {
     this.closeButton.addEventListener('click', () => {
+      this.hide();
       if (this.options.destroyOnClose) this.destroy();
-      else this.hide();
     });
 
     if (this.options.closeOnOutsideClick) {
@@ -1280,6 +1280,8 @@ class ModalBox {
   }
 
   destroy() {
+    this.hide();
+
     if (this.modal.open) this.modal.close();
     this.modal.remove();
   }
