@@ -71,13 +71,22 @@ async function getVideoFileSize(videoUrl) {
  * @param {Function} blockedImplementation - Function to expose in place of the original.
  * @returns {() => void} A function that restores the original member.
  */
-function replaceMemberWithBlockedImplementation(targetObject, memberName, blockedImplementation) {
+function replaceMemberWithBlockedImplementation(
+  targetObject,
+  memberName,
+  blockedImplementation,
+) {
   /** Descriptor of the original own property, or `undefined` if it was inherited. */
-  const originalPropertyDescriptor = Object.getOwnPropertyDescriptor(targetObject, memberName);
+  const originalPropertyDescriptor = Object.getOwnPropertyDescriptor(
+    targetObject,
+    memberName,
+  );
 
   Object.defineProperty(targetObject, memberName, {
     configurable: true,
-    enumerable: originalPropertyDescriptor ? originalPropertyDescriptor.enumerable : true,
+    enumerable: originalPropertyDescriptor
+      ? originalPropertyDescriptor.enumerable
+      : true,
     get: () => blockedImplementation,
     set: () => {
       // Intentionally ignore attempts to reassign the member.
@@ -91,7 +100,11 @@ function replaceMemberWithBlockedImplementation(targetObject, memberName, blocke
    */
   function restoreOriginalMember() {
     if (originalPropertyDescriptor) {
-      Object.defineProperty(targetObject, memberName, originalPropertyDescriptor);
+      Object.defineProperty(
+        targetObject,
+        memberName,
+        originalPropertyDescriptor,
+      );
     } else {
       delete targetObject[memberName];
     }
@@ -110,7 +123,10 @@ function replaceMemberWithBlockedImplementation(targetObject, memberName, blocke
  * @param {BlockedObstructionListener} reportBlockedObstruction - Report callback.
  * @returns {() => void} A function that removes the navigation blocker.
  */
-function blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObstruction) {
+function blockScriptedNavigationWithNavigationApi(
+  targetWindow,
+  reportBlockedObstruction,
+) {
   /**
    * Cancels the navigation if it was started by page script and leaves the document.
    *
@@ -122,7 +138,8 @@ function blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObs
     const isStartedByPageScript = !navigateEvent.userInitiated;
     const isDownload = navigateEvent.downloadRequest !== null;
 
-    if (!isLeavingCurrentDocument || !isStartedByPageScript || isDownload) return;
+    if (!isLeavingCurrentDocument || !isStartedByPageScript || isDownload)
+      return;
     if (!navigateEvent.cancelable) return;
 
     navigateEvent.preventDefault();
@@ -136,7 +153,10 @@ function blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObs
   targetWindow.navigation.addEventListener('navigate', handleNavigateEvent);
 
   return function removeNavigationBlocker() {
-    targetWindow.navigation.removeEventListener('navigate', handleNavigateEvent);
+    targetWindow.navigation.removeEventListener(
+      'navigate',
+      handleNavigateEvent,
+    );
   };
 }
 
@@ -150,7 +170,10 @@ function blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObs
  * @param {BlockedObstructionListener} reportBlockedObstruction - Report callback.
  * @returns {() => void} A function that removes the fallback handler.
  */
-function blockScriptedNavigationWithBeforeUnloadPrompt(targetWindow, reportBlockedObstruction) {
+function blockScriptedNavigationWithBeforeUnloadPrompt(
+  targetWindow,
+  reportBlockedObstruction,
+) {
   /**
    * Requests the "Leave site?" confirmation dialog.
    *
@@ -232,26 +255,41 @@ function disableDebuggingObstructions(options = {}) {
 
   if (shouldBlockWindowClose) {
     restoreActions.push(
-      replaceMemberWithBlockedImplementation(targetWindow, 'close', function blockedWindowClose() {
-        reportBlockedObstruction({ obstructionKind: 'window.close' });
-      }),
+      replaceMemberWithBlockedImplementation(
+        targetWindow,
+        'close',
+        function blockedWindowClose() {
+          reportBlockedObstruction({ obstructionKind: 'window.close' });
+        },
+      ),
     );
   }
 
   if (shouldBlockConsoleClear) {
     restoreActions.push(
-      replaceMemberWithBlockedImplementation(targetWindow.console, 'clear', function blockedConsoleClear() {
-        reportBlockedObstruction({ obstructionKind: 'console.clear' });
-      }),
+      replaceMemberWithBlockedImplementation(
+        targetWindow.console,
+        'clear',
+        function blockedConsoleClear() {
+          reportBlockedObstruction({ obstructionKind: 'console.clear' });
+        },
+      ),
     );
   }
 
   if (shouldBlockScriptedNavigation) {
-    const hasNavigationApi = typeof targetWindow.navigation?.addEventListener === 'function';
+    const hasNavigationApi =
+      typeof targetWindow.navigation?.addEventListener === 'function';
     restoreActions.push(
       hasNavigationApi
-        ? blockScriptedNavigationWithNavigationApi(targetWindow, reportBlockedObstruction)
-        : blockScriptedNavigationWithBeforeUnloadPrompt(targetWindow, reportBlockedObstruction),
+        ? blockScriptedNavigationWithNavigationApi(
+            targetWindow,
+            reportBlockedObstruction,
+          )
+        : blockScriptedNavigationWithBeforeUnloadPrompt(
+            targetWindow,
+            reportBlockedObstruction,
+          ),
     );
   }
 
@@ -2658,8 +2696,9 @@ function invokeDownloader(
 
   // URLSearchParams encodes spaces as "+", but the AHK decoder expects %20
   const query = params.toString().replace(/\+/g, '%20');
-
-  location.replace(`cdx-ahk-protocol://initiate-${downloader}/?${query}`);
+  const finalUrl = `cdx-ahk-protocol://initiate-${downloader}/?${query}`;
+  console.log(finalUrl);
+  location.replace(finalUrl);
   // addHistoryEntry(urlToDownload);
 }
 
@@ -4708,6 +4747,7 @@ function getStreamwishQuery() {
 
 function getDoodHosts() {
   const doodHosts = [
+    'my3cloud',
     'playmogo.com',
     'myvidplay',
     'dsvplay',
