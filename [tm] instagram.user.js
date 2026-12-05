@@ -11,7 +11,7 @@
 //   ``,
 // );
 
-//* new yt-dlp button
+//* new instant yt-dlp button
 (async function () {
   'use strict';
 
@@ -32,7 +32,7 @@
       destination: 'Y:\\@TOP\\tiktok',
       mode: 'noprompt',
       browser: 'firefox',
-      profile: 'lzV3dBf4.Profile 1',
+      profile: 'private',
     });
   });
 })();
