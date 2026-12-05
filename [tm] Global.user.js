@@ -829,9 +829,9 @@ async function reloadRss() {
 
     try {
       matches = await findSubscriptionsInFreshrss(possibleWebsiteUrlsArr);
-    } catch (error) {
+    } catch (e) {
       error = true;
-      console.error('[FreshRSS check]', err);
+      console.error('[FreshRSS check]', e);
     }
     if (matches.length) {
       hasRss = true;
