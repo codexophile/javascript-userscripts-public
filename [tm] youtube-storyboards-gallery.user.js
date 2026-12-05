@@ -8,14 +8,20 @@ const collapsible = await Collapsible();
 const galleryPopoverEl = collapsible.addPopup('gallery-popover');
 GM_addStyle(`
     #gallery-popover:popover-open {
+
+      overflow: visible;
+      max-height: none;
+      height: auto;
+
       &, .container {
         display: flex;
         flex-direction: column;
-        max-height: 70vh;
-        overflow-y: auto;
+        flex-wrap: nowrap;
         padding: 10px;
-
+        
         .container {
+          overflow-y: auto;
+          max-height: 70vh;
           width: 1000px;
           /* height: 1000px; */
           flex-direction: row;
