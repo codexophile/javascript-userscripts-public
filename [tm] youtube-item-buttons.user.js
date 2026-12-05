@@ -27,8 +27,9 @@ GM_addStyle(`
         z-index: 1;
 
 
-        a {
+        a { 
           text-decoration: none;
+          color: white;
         }
 
       }
@@ -36,9 +37,7 @@ GM_addStyle(`
       :is(${queryForThumbEls}):hover #buttonsContainerMain {
 
           display: flex;
-
           flex-direction: column;
-
 
         .btns-container-row {
 
@@ -250,7 +249,7 @@ function getVideoIdFromLink(linkEl) {
 function fillChannelLinksFromInitialData() {
   /** @type {any} */
   const initialData = unsafeWindow.ytInitialData;
-
+  console.log('xxx', initialData);
   try {
     parseSuggestionItems(
       initialData?.contents?.twoColumnWatchNextResults?.secondaryResults
