@@ -165,7 +165,7 @@ generateElements(`<button>🐞⌚</button>`, toolsPopoverEl).addEventListener(
 );
 
 //  MARK: 🔥
-const metaObj = onceMeta();
+// const metaObj = onceMeta();
 let currentUrl = location.href;
 window.addEventListener('urlchange', onNewUrl);
 onNewUrl();
@@ -178,7 +178,7 @@ function onNewUrl(newUrlInfo) {
     if (newUrl_normalized === currentUrl_normalized) return;
   }
   reloadRss();
-  reloadMeta(metaObj);
+  // reloadMeta(metaObj);
 }
 
 function normalizeUrl(url) {
@@ -1056,7 +1056,11 @@ function reloadMeta({ metaBtn, metaContentContainer }) {
   });
 
   // Create button and attach VanillaDialog
-
+  generateElements(`
+    <dialog id="meta-dialog" style="width: 80%; max-width: 600px; padding: 16px; border-radius: 8px; background-color: #1e1e1e; color: #fff;">
+      <div></div>
+    </dialog>
+  `);
   new VanillaDialog({
     title: `Page Meta Tags (${metaData.length})`,
     content: metaContentContainer,
