@@ -30,8 +30,9 @@
  *   before it when set to `eager`. In `scrollPast` mode, load after an
  *   element has been visible and then exits the viewport.
  * @property {'up' | 'down' | 'both'} [direction='both'] Scroll direction
- *   accepted by `scrollPast`. `up` and `down` refer to the scroll direction,
- *   not the side of the viewport that the element exits.
+ *   accepted by `scrollPast`, not the side of the viewport that the element
+ *   exits. Scrolling down moves elements up and out through the top; scrolling
+ *   up moves them down and out through the bottom.
  * @property {Element | null} [root=null] Scroll container used as the
  *   viewport. `null` observes the browser viewport.
  * @property {string} [rootMargin] Margin around the viewport. The eager
@@ -103,32 +104,6 @@ function observeLoad(selector, _load, options = {}) {
   let intersectionObserver;
   let mutationObserver;
   const enteredViewport = new WeakSet();
-  let lastScrollPosition = getScrollPosition(root);
-  let scrollDirection = 'both';
-
-  /**
-   * Get the current scroll offset for the configured scroll container.
-   *
-   * @param {Element | null} scrollRoot Scroll container or browser viewport.
-   * @returns {number} Current vertical scroll offset.
-   */
-  function getScrollPosition(scrollRoot) {
-    if (scrollRoot) return scrollRoot.scrollTop;
-    return window.pageYOffset || document.documentElement.scrollTop;
-  }
-
-  /**
-   * Record the direction of the latest scroll event.
-   *
-   * @returns {void}
-   */
-  function updateScrollDirection() {
-    const currentPosition = getScrollPosition(root);
-    if (currentPosition !== lastScrollPosition) {
-      scrollDirection = currentPosition > lastScrollPosition ? 'down' : 'up';
-      lastScrollPosition = currentPosition;
-    }
-  }
 
   /**
    * Check whether an element intersects the configured viewport.
@@ -142,6 +117,22 @@ function observeLoad(selector, _load, options = {}) {
     const top = viewport?.top ?? 0;
     const bottom = viewport?.bottom ?? window.innerHeight;
     return rectangle.bottom > top && rectangle.top < bottom;
+  }
+
+  /**
+   * Check whether a rectangle exited through the edge matching the direction.
+   *
+   * @param {DOMRect | DOMRectReadOnly} rectangle Element's current rectangle.
+   * @param {number} viewportTop Top edge of the viewport.
+   * @param {number} viewportBottom Bottom edge of the viewport.
+   * @returns {boolean} Whether the element exited through the requested edge.
+   */
+  function didExitInDirection(rectangle, viewportTop, viewportBottom) {
+    const exitedTop = rectangle.bottom <= viewportTop;
+    const exitedBottom = rectangle.top >= viewportBottom;
+
+    if (direction === 'both') return exitedTop || exitedBottom;
+    return direction === 'down' ? exitedTop : exitedBottom;
   }
 
   const loadElement = element => {
@@ -189,11 +180,20 @@ function observeLoad(selector, _load, options = {}) {
           if (mode === 'scrollPast') {
             if (entry.isIntersecting) {
               enteredViewport.add(entry.target);
-            } else if (
-              enteredViewport.has(entry.target) &&
-              (direction === 'both' || direction === scrollDirection)
-            ) {
-              loadElement(entry.target);
+            } else if (enteredViewport.has(entry.target)) {
+              const viewport =
+                entry.rootBounds ?? root?.getBoundingClientRect();
+              const viewportTop = viewport?.top ?? 0;
+              const viewportBottom = viewport?.bottom ?? window.innerHeight;
+              if (
+                didExitInDirection(
+                  entry.boundingClientRect,
+                  viewportTop,
+                  viewportBottom,
+                )
+              ) {
+                loadElement(entry.target);
+              }
             }
           } else if (entry.isIntersecting) {
             loadElement(entry.target);
@@ -206,7 +206,6 @@ function observeLoad(selector, _load, options = {}) {
   } else {
     // Older browsers still get the same behavior, with a small fallback scan.
     const checkPending = () => {
-      updateScrollDirection();
       pending.forEach(element => {
         const rectangle = element.getBoundingClientRect();
         const viewport = root?.getBoundingClientRect();
@@ -221,7 +220,7 @@ function observeLoad(selector, _load, options = {}) {
             enteredViewport.add(element);
           } else if (
             enteredViewport.has(element) &&
-            (direction === 'both' || direction === scrollDirection)
+            didExitInDirection(rectangle, viewportTop, viewportBottom)
           ) {
             loadElement(element);
           }
@@ -262,22 +261,12 @@ function observeLoad(selector, _load, options = {}) {
     });
   }
 
-  if (mode === 'scrollPast') {
-    const scrollTarget = root ?? window;
-    scrollTarget.addEventListener('scroll', updateScrollDirection, {
-      passive: true,
-    });
-  }
-
   return {
     disconnect() {
       if (stopped) return;
       stopped = true;
       mutationObserver?.disconnect();
       intersectionObserver?.disconnect();
-      if (mode === 'scrollPast') {
-        (root ?? window).removeEventListener('scroll', updateScrollDirection);
-      }
       pending.clear();
     },
   };
@@ -313,7 +302,9 @@ function eagerLoad(selector, load, scrollableEl = window) {
  * @param {string} selector CSS selector for elements to load.
  * @param {(element: Element) => (void | Promise<void>)} load_ Loader callback.
  * @param {Window | Element} [scrollableEl=window] Scroll container.
- * @param {'up' | 'down' | 'both'} [direction='both'] Required scroll direction.
+ * @param {'up' | 'down' | 'both'} [direction='both'] Scroll direction that
+ *   causes the element to exit. Use `down` for exit through the top and `up`
+ *   for exit through the bottom.
  * @returns {LoadHandle} Handle used to stop observation.
  *
  * @example
