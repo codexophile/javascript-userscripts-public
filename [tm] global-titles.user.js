@@ -541,11 +541,7 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
     const closeAfter = closeAfterCheckEl.checked;
     console.log(closeAfter);
     if (closeAfter) {
-      try {
-        window.close();
-      } catch (error) {
-        console.log(error.message);
-      }
+      window.close();
     }
     return;
     const targetAttr = `data-target-${targetType}`;
@@ -558,9 +554,8 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
 closeAfterCheckEl = generateElements(
   `
   <input
-    type="checkbox"
+    id="close-tab-checkbox" type="checkbox" value="yes"
     title="Close current tab after opening in another browser"
-    id="close-tab-checkbox"
   >
   `,
   browserPopoverEl,
