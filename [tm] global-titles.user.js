@@ -536,8 +536,17 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
     // URLSearchParams encodes spaces as "+", but the AHK decoder expects %20
     const query = params.toString().replace(/\+/g, '%20');
     const final = `cdx-ahk-protocol://${browserName}/?${query}`;
-    console.log(final);
     location.replace(final);
+
+    const closeAfter = closeAfterCheckEl.checked;
+    console.log(closeAfter);
+    if (closeAfter) {
+      try {
+        window.close();
+      } catch (error) {
+        console.log(error.message);
+      }
+    }
     return;
     const targetAttr = `data-target-${targetType}`;
     const targetValue = newBtn.getAttribute(targetAttr);
@@ -546,6 +555,16 @@ function addPopoverButton(parentEl, graphic, targetType, targetName) {
   return newBtn;
 }
 
+closeAfterCheckEl = generateElements(
+  `
+  <input
+    type="checkbox"
+    title="Close current tab after opening in another browser"
+    id="close-tab-checkbox"
+  >
+  `,
+  browserPopoverEl,
+);
 const profileActionsEl = browserPopoverEl.querySelector(
   '#profile-options-actions',
 );
