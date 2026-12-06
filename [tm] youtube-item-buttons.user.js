@@ -65,6 +65,25 @@ GM_addStyle(`
       }
     `);
 
+const jsonParseOriginal = JSON.parse; // 1. keep a reference to the real function
+
+JSON.parse = function () {
+  // 2. replace it with a wrapper
+  var a,
+    r = jsonParseOriginal(...arguments); // 3. call the real one, same arguments
+  try {
+    if (
+      (a =
+        r?.onResponseReceivedEndpoints?.[0]?.appendContinuationItemsAction
+          ?.continuationItems)
+    ) {
+      parseSuggestionItems(a); // 4. if it looks like suggestions, harvest it
+    }
+  } catch (a) {}
+  // ...two more shape checks...
+  return r; // 5. hand the unchanged result back
+};
+
 /**
  * Lookup table filled by the data-collection code (`parseAr`, called from the
  * `JSON.parse` hook and `ytInitialData`). Keys are video, short, or playlist IDs.
