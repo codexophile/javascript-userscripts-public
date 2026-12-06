@@ -6,47 +6,46 @@ const SVG =
 
 const collapsible = await Collapsible();
 const galleryPopoverEl = collapsible.addPopup('gallery-popover');
-GM_addStyle(`
-    #gallery-popover:popover-open {
+// GM_addStyle(`
+//     #gallery-popover:popover-open {
 
-      overflow: visible;
-      max-height: none;
-      height: auto;
+//       overflow: visible;
+//       max-height: none;
+//       height: auto;
 
-      &, .container {
-        display: flex;
-        flex-direction: column;
-        flex-wrap: nowrap;
-        padding: 10px;
-        
-        .container {
-          overflow-y: auto;
-          max-height: 70vh;
-          width: 1000px;
-          /* height: 1000px; */
-          flex-direction: row;
-          flex-wrap: wrap;
+//       &, .container {
+//         display: flex;
+//         flex-direction: column;
+//         flex-wrap: nowrap;
+//         padding: 10px;
 
-          & > * {
-            max-width: 200px;
-            padding: 5px;
+//         .container {
+//           overflow-y: auto;
+//           max-height: 70vh;
+//           width: 1000px;
+//           /* height: 1000px; */
+//           flex-direction: row;
+//           flex-wrap: wrap;
 
-            & > .ytLockupViewModelContentImage {
-              width: 200px;
-            }
-          }
-        }
+//           & > * {
+//             padding: 5px;
 
-        a {
-          display: block;
-          margin: 5px 0;
-          text-decoration: none;
-          color: #3498db;
-          font-size: 14px;
-        }
-      }
-    }
-  `);
+//             & > .ytLockupViewModelContentImage {
+//               width: 200px;
+//             }
+//           }
+//         }
+
+//         a {
+//           display: block;
+//           margin: 5px 0;
+//           text-decoration: none;
+//           color: #3498db;
+//           font-size: 14px;
+//         }
+//       }
+//     }
+//   `);
 
 const linksPreviewContainerEl = generateElements(
   '<div class="container"></div>',
@@ -69,31 +68,31 @@ galleryBtnEl.addEventListener('click', () => {
   const elements = document.querySelectorAll(
     `${getQuery}:not(${excludeQuery})`,
   );
-  const uniqueEls = uniqueByHref(elements);
+  const uniqueElsArr = uniqueByHref(elements);
 
-  linksDetailsEl.textContent = `Found: ${uniqueEls.length}`;
-  uniqueEls.forEach(element => {
-    const alreadyEl = linksPreviewContainerEl.querySelector(
-      `a[href="${element.href}"]`,
-    );
-    if (alreadyEl) {
-      console.log(`Skipping duplicate link: ${element.href}`, alreadyEl);
-      return;
-    }
-    const wrapperEl = generateElements(
-      `<div class="cdx-wrapper"></div>`,
-      linksPreviewContainerEl,
-    );
-    generateElements(
-      `<input type="checkbox" checked style="margin-right: 5px;">`,
-      wrapperEl,
-    );
-    const clonedEl = element
-      .querySelector('a[href*="youtube.com"]')
-      .cloneNode(true);
-    clonedEl.removeAttribute('style');
-    wrapperEl.appendChild(clonedEl);
-  });
+  linksDetailsEl.textContent = `Found: ${uniqueElsArr.length}`;
+
+  const selectableContEl = createSelectablesContainer(
+    el => {
+      const alreadyEl = linksPreviewContainerEl.querySelector(
+        `a[href="${el.href}"]`,
+      );
+      if (alreadyEl) {
+        console.log(`Skipping duplicate link: ${el.href}`, alreadyEl);
+        return;
+      }
+      const clonedEl = el
+        .querySelector('a[href*="youtube.com"]')
+        .cloneNode(true);
+      clonedEl.removeAttribute('style');
+      return clonedEl;
+    },
+    null,
+    null,
+    ...uniqueElsArr,
+  );
+
+  linksPreviewContainerEl.appendChild(selectableContEl);
 });
 
 //  MARK: buttons
@@ -111,23 +110,23 @@ const thisTabButton = generateElements(
 );
 thisTabButton.addEventListener('click', async () => {
   const allVideoLinksSet = new Set();
-  linksPreviewContainerEl.querySelectorAll('.cdx-wrapper').forEach(wrapper => {
-    const checkBoxEl = wrapper.querySelector('input[type="checkbox"]');
-    if (checkBoxEl && checkBoxEl.checked) {
-      const videoLinkEl = wrapper.querySelector('a');
-      const videoHref = videoLinkEl.href;
-      const videoId = getYoutubeVideoIdFromUrl(videoHref);
-      console.log('xxx');
-      const videoThumbSrc =
-        wrapper.querySelector('img')?.src ||
-        getYoutubeFullResThumbSrc(videoId) ||
-        null;
-      if (videoLinkEl && videoHref) {
-        console.log('xxx');
-        allVideoLinksSet.add({ href: videoHref, thumb: videoThumbSrc });
+  linksPreviewContainerEl
+    .querySelectorAll('.selectable-item')
+    .forEach(wrapper => {
+      const checkBoxEl = wrapper.querySelector('input[type="checkbox"]');
+      if (checkBoxEl && checkBoxEl.checked) {
+        const videoLinkEl = wrapper.querySelector('a');
+        const videoHref = videoLinkEl.href;
+        const videoId = getYoutubeVideoIdFromUrl(videoHref);
+        const videoThumbSrc =
+          wrapper.querySelector('img')?.src ||
+          getYoutubeFullResThumbSrc(videoId) ||
+          null;
+        if (videoLinkEl && videoHref) {
+          allVideoLinksSet.add({ href: videoHref, thumb: videoThumbSrc });
+        }
       }
-    }
-  });
+    });
 
   const modalBody = generateElements('<div></div>');
   console.log('ggg');
@@ -456,7 +455,6 @@ function uniqueByHref(nodes) {
   const seen = new Map();
   for (const node of nodes) {
     const href = node.querySelector('a')?.href || node.href;
-    console.log(href);
     if (!seen.has(href)) seen.set(href, node);
   }
   return [...seen.values()];

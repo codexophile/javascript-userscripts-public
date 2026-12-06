@@ -149,6 +149,17 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       flex: 0 0 auto;
     }
 
+    .selectables-items-container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-around;
+      gap: 5px;
+
+      .selectable-item {
+        width: 200px;
+      }
+    }
+
     .collapsible-popover-inner {
       display: flex;
       flex-direction: column;
@@ -1446,4 +1457,114 @@ function addCheckboxWithLabel(
 
   checkboxEl.addEventListener('change', onchange);
   return checkboxEl;
+}
+
+/**
+ * Creates a checkbox list with select-all, deselect-all, and Shift-range selection.
+ * @param {(element: Element) => Element} preProcess - Transforms each item before it is displayed.
+ * @param {(checkbox: HTMLInputElement) => void} [oncheck] - Called when an item is checked.
+ * @param {(checkbox: HTMLInputElement) => void} [onuncheck] - Called when an item is unchecked.
+ * @param {...Element} els - Elements to add to the list.
+ * @returns {HTMLDivElement} The container holding the selectable items and controls.
+ * @example
+ * const list = createSelectablesContainer(
+ *   element => element.cloneNode(true),
+ *   checkbox => console.log('Selected', checkbox),
+ *   checkbox => console.log('Unselected', checkbox),
+ *   ...elements,
+ * );
+ */
+function createSelectablesContainer(preProcess, oncheck, onuncheck, ...els) {
+  let lastChecked = null;
+
+  const mainContainerEl = generateElements(
+    `<div class="selectables-container"></div>`,
+  );
+  const itemsContainerEl = generateElements(
+    `<div class="selectables-items-container"></div>`,
+    mainContainerEl,
+  );
+  els.forEach(el => {
+    el = preProcess?.(el);
+    if (!(el instanceof Element)) {
+      console.log(
+        'createSelectablesContainer: preProcess returned a non-Element',
+      );
+      return;
+    }
+    const wrapperEl = generateElements(
+      `<div class="selectable-item"></div>`,
+      itemsContainerEl,
+    );
+    const checkboxEl = generateElements(
+      `<input type="checkbox" checked style="margin-right: 5px;">`,
+      wrapperEl,
+    );
+    wrapperEl.append(el);
+
+    checkboxEl.addEventListener('change', e => {
+      if (e.target.checked) {
+        oncheck?.(e.target);
+      } else {
+        onuncheck?.(e.target);
+      }
+    });
+    checkboxEl.addEventListener('click', handleShiftSelect);
+  });
+
+  const toolsContainerEl = generateElements(
+    `<div class="selectables-tools-container"></div>`,
+    mainContainerEl,
+  );
+  const selectAllBtnEl = generateElements(
+    `<button type="button" class="selectables-select-all-btn">Select All</button>`,
+    toolsContainerEl,
+  );
+  selectAllBtnEl.addEventListener('click', () => {
+    const checkboxes = mainContainerEl.querySelectorAll(
+      '.selectable-item input[type="checkbox"]',
+    );
+    checkboxes.forEach(checkbox => {
+      checkbox.checked = true;
+    });
+  });
+  const deselectAllBtnEl = generateElements(
+    `<button type="button" class="selectables-deselect-all-btn">Deselect All</button>`,
+    toolsContainerEl,
+  );
+  deselectAllBtnEl.addEventListener('click', () => {
+    const checkboxes = mainContainerEl.querySelectorAll(
+      '.selectable-item input[type="checkbox"]',
+    );
+    checkboxes.forEach(checkbox => {
+      checkbox.checked = false;
+    });
+  });
+  mainContainerEl.toolsContainerEl = toolsContainerEl;
+  mainContainerEl.itemsContainerEl = itemsContainerEl;
+
+  function handleShiftSelect(e) {
+    const checkboxEls = [
+      ...itemsContainerEl.querySelectorAll('input[type="checkbox"]'),
+    ];
+    const currentIndex = checkboxEls.indexOf(this);
+    const lastIndex = checkboxEls.indexOf(lastChecked);
+
+    if (e.shiftKey && lastIndex !== -1 && currentIndex !== -1) {
+      const start = Math.min(lastIndex, currentIndex);
+      const end = Math.max(lastIndex, currentIndex);
+
+      for (let i = start; i <= end; i++) {
+        const checkbox = checkboxEls[i];
+        if (checkbox.checked !== this.checked) {
+          checkbox.checked = this.checked;
+          checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }
+
+    lastChecked = this;
+  }
+
+  return mainContainerEl;
 }
