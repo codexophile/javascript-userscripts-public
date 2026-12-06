@@ -51,7 +51,7 @@
     const productItemEls = document.querySelectorAll(queryForProductItems);
 
     // 1. Add Tippy.js default styles
-    GM_addStyle(`
+    GmAddStyle(`
     .tippy-box[data-theme~='light-border'] {
         border: 1px solid #dadada;
         box-shadow: 0 4px 8px rgba(0,0,0,0.1);

@@ -320,7 +320,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
 `;
 
   if (GM_addStyle) {
-    GM_addStyle(css);
+    GmAddStyle(css);
   } else {
     alert(
       'GM_addStyle is not available. Please ensure you are using a compatible userscript manager.',
@@ -757,7 +757,7 @@ function addTooltip(tooltipParent, tooltipContent) {
 }
 
 function slideshowGallery() {
-  GM_addStyle(`
+  GmAddStyle(`
 
         #slideShowGallery { display: ; }
 
@@ -953,7 +953,7 @@ function slideshowGallery() {
 
 class modalBox {
   constructor() {
-    GM_addStyle(`
+    GmAddStyle(`
 
       #vanilla-presets-modal {
         width: 95%;
@@ -1168,7 +1168,7 @@ class ModalBox {
       }
     `;
 
-    GM_addStyle(styles);
+    GmAddStyle(styles);
   }
 
   createModal() {

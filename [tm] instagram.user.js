@@ -107,7 +107,7 @@ restartOnUnmute('button[aria-label="Volume"]');
     .join(', ');
   const finalQuery = `div:has(>:is(${igPostTypesSelector}))`;
 
-  // const styleEl = GM_addStyle(`
+  // const styleEl = GmAddStyle(`
   //   div:has(>div>div>:is(${igPostTypesSelector})) {
   //     flex-direction: row !important;
   //     flex-wrap: wrap;

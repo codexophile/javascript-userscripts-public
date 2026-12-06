@@ -14,7 +14,7 @@ if (location.href.includes('/d/') && !location.href.includes('#noRedirect')) {
   // location.href = location.href.replace( '/d/', '/e/' )
 }
 if (location.href.includes('/e/')) {
-  GM_addStyle(`iframe { display: none !important; }`);
+  GmAddStyle(`iframe { display: none !important; }`);
 
   document.querySelector(`#os_player`).style.height = '72vh';
 

@@ -9,7 +9,7 @@
     return;
   }
 
-  GM_addStyle(`
+  GmAddStyle(`
     * {
       pointer-events: auto !important;
     }

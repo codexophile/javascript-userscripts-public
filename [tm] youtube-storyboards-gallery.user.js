@@ -6,7 +6,7 @@ const SVG =
 
 const collapsible = await Collapsible();
 const galleryPopoverEl = collapsible.addPopup('gallery-popover');
-// GM_addStyle(`
+// GmAddStyle(`
 //     #gallery-popover:popover-open {
 
 //       overflow: visible;

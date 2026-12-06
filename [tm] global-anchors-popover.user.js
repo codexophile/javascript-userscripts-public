@@ -30,7 +30,7 @@ const popoverEl = generateElements(`<div></div>`, document.body);
 popoverEl.id = POPOVER_ID;
 popoverEl.popover = 'manual';
 
-GM_addStyle(`
+GmAddStyle(`
 
     #${POPOVER_ID} {
 

@@ -90,7 +90,7 @@ addCheckboxWithLabel('hide-videos', 'Hide videos', tiktokPopoverEl, event => {
   }
 });
 
-GM_addStyle(`
+GmAddStyle(`
 
     ${MAIN_CONTAINER_SELECTOR}.hide-videos {
 

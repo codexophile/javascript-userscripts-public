@@ -38,7 +38,7 @@
     ratingOutOfTenEl.title = 'Out of 10';
   })();
 
-  GM_addStyle(`
+  GmAddStyle(`
   /* 1. Modify the existing grid to add a 4th column */
 .rating-histogram > .layout {
     display: grid;

@@ -407,7 +407,7 @@ const _sbGM = Object.freeze({
    */
   addStyle(css) {
     if (typeof GM_addStyle === 'function') {
-      GM_addStyle(css);
+      GmAddStyle(css);
       return;
     }
     const style = document.createElement('style');

@@ -82,7 +82,7 @@ radiusInputEl.addEventListener('input', () => {
     updateRadialMenuPosition(activeDrag?.startX, activeDrag?.startY);
 });
 
-GM_addStyle(`
+GmAddStyle(`
   /* Apply to a specific class to avoid affecting all checkboxes */
 .my-custom-checkbox {
   -webkit-appearance: none; /* For Chrome, Safari, Opera */
@@ -155,7 +155,7 @@ GM_addStyle(`
 }
     `);
 
-GM_addStyle(`
+GmAddStyle(`
     .anchor-radial-menu {
       position: fixed;
       z-index: 2147483647;

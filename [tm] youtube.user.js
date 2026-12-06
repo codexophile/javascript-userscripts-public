@@ -9,7 +9,7 @@
   };
 
   //* detaching related section
-  GM_addStyle(`
+  GmAddStyle(`
     #related.detached {
       background: black;
       
@@ -240,7 +240,7 @@ function fixUrl(event) {
   }
 }
 
-GM_addStyle(`
+GmAddStyle(`
 
         #buttonsContainer { display: flex }
 

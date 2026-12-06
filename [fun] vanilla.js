@@ -2,6 +2,14 @@
 // function getVideoDuration(videoElement) { ... }
 // function getVideoThumbnail(videoElement) { ... }
 
+//  MARK: Wrappers for GM_ functions
+
+function GmAddStyle(cssText) {
+  const styleEl = GM_addStyle(cssText);
+  styleEl.setAttribute('data-origin', GM_info.script.name);
+  return styleEl;
+}
+
 async function getVideoFileSize(videoUrl) {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -1221,181 +1229,234 @@ function timer(interval = 1000, tick = null, done = null) {
 //  MARK: Central mutation observer
 
 // Central MutationObserver manager
-const CentralObserverManager = (function () {
-  // Private properties
-  let mainObserver = null;
-  const callbacks = new Map(); // Maps selectors to arrays of callback functions
-  const processedElements = new Map(); // Maps selectors to Sets of processed elements
+/**
+ * A single registered callback for a CSS selector, with its own record of
+ * which elements it has already been run against.
+ * @typedef {Object} SelectorSubscription
+ * @property {string} selector - CSS selector this subscription watches.
+ * @property {(matchedElement: Element) => void} callback - Invoked once per matching element.
+ * @property {WeakSet<Element>} processedElements - Elements this callback has already handled.
+ */
 
-  // Process mutations for all registered callbacks
-  function processMutations(mutations) {
-    // Check for added nodes
-    mutations.forEach(mutation => {
-      if (mutation.type === 'childList') {
-        // Process added nodes
-        mutation.addedNodes.forEach(node => {
-          if (node.nodeType !== Node.ELEMENT_NODE) return;
+/**
+ * Handle returned by {@link CentralObserverManager.observe}. Callable directly
+ * (backward compatible with the original API) and also exposes named methods.
+ * @typedef {(() => void) & { unobserve: () => void, reset: () => void }} SubscriptionHandle
+ */
 
-          // Check this node against all registered selectors
-          callbacks.forEach((callbackArray, selector) => {
-            // Check if the node itself matches
-            if (node.matches(selector)) {
-              executeCallbacks(node, selector, callbackArray);
-            }
+/**
+ * Shared MutationObserver that dispatches newly added DOM elements to
+ * selector-based callbacks. Uses a single observer for all subscriptions.
+ */
+const CentralObserverManager = (function createCentralObserverManager() {
+  /** @type {MutationObserver | null} */
+  let sharedMutationObserver = null;
 
-            // Check if any of its children match
-            if (node.querySelector(selector)) {
-              node.querySelectorAll(selector).forEach(element => {
-                executeCallbacks(element, selector, callbackArray);
-              });
-            }
-          });
-        });
+  /** @type {Map<string, Set<SelectorSubscription>>} */
+  const subscriptionsBySelector = new Map();
 
-        // Handle removed nodes (if needed)
-        mutation.removedNodes.forEach(node => {
-          if (node.nodeType !== Node.ELEMENT_NODE) return;
-          // Implementation for tracking removed nodes if needed
-        });
-      }
-    });
-
-    // Also check for all newly added elements that might match existing selectors
-    // (this ensures we don't miss elements added through innerHTML or other means)
-    callbacks.forEach((callbackArray, selector) => {
-      document.querySelectorAll(selector).forEach(element => {
-        executeCallbacks(element, selector, callbackArray);
-      });
-    });
-  }
-
-  // Execute callbacks for a matched element
-  function executeCallbacks(element, selector, callbackArray) {
-    // Get or create the Set of processed elements for this selector
-    let processed = processedElements.get(selector);
-    if (!processed) {
-      processed = new Set();
-      processedElements.set(selector, processed);
+  /**
+   * Runs one subscription's callback for an element unless already processed.
+   * Errors are caught so one bad callback cannot break the others.
+   * @param {SelectorSubscription} subscription - Subscription to run.
+   * @param {Element} matchedElement - Element that matched the subscription's selector.
+   * @returns {void}
+   */
+  function runSubscriptionForElement(subscription, matchedElement) {
+    if (subscription.processedElements.has(matchedElement)) return;
+    subscription.processedElements.add(matchedElement);
+    try {
+      subscription.callback(matchedElement);
+    } catch (callbackError) {
+      console.error(
+        '[CentralObserverManager] Callback failed for',
+        subscription.selector,
+        callbackError,
+      );
     }
-
-    // Skip if already processed
-    if (processed.has(element)) return;
-
-    // Mark as processed and execute callbacks
-    processed.add(element);
-    callbackArray.forEach(callback => callback(element));
   }
 
-  // Initialize the main observer
-  function initializeObserver() {
-    if (mainObserver) return; // Already initialized
+  /**
+   * Dispatches a matched element to every subscription registered for a selector.
+   * Iterates over a copy so callbacks may safely unobserve while running.
+   * @param {string} selector - Selector that matched.
+   * @param {Element} matchedElement - The matched element.
+   * @returns {void}
+   */
+  function dispatchMatchedElement(selector, matchedElement) {
+    const subscriptions = subscriptionsBySelector.get(selector);
+    if (!subscriptions) return;
+    for (const subscription of [...subscriptions]) {
+      runSubscriptionForElement(subscription, matchedElement);
+    }
+  }
 
-    mainObserver = new MutationObserver(processMutations);
-    mainObserver.observe(document.documentElement, {
+  /**
+   * Finds elements matching a selector at or under a root and dispatches them.
+   * Uses a single querySelectorAll per root instead of querySelector + querySelectorAll.
+   * @param {Document | Element} rootNode - Root to check (itself, if an element, plus descendants).
+   * @param {string} selector - CSS selector to look for.
+   * @returns {void}
+   */
+  function scanRootForSelector(rootNode, selector) {
+    if (rootNode.nodeType === Node.ELEMENT_NODE && rootNode.matches(selector)) {
+      dispatchMatchedElement(selector, rootNode);
+    }
+    for (const descendantElement of rootNode.querySelectorAll(selector)) {
+      dispatchMatchedElement(selector, descendantElement);
+    }
+  }
+
+  /**
+   * MutationObserver callback. Only inspects nodes that were actually added.
+   * @param {MutationRecord[]} mutationRecords - Batched mutation records.
+   * @returns {void}
+   */
+  function handleMutationRecords(mutationRecords) {
+    for (const mutationRecord of mutationRecords) {
+      for (const addedNode of mutationRecord.addedNodes) {
+        // Skip text nodes and nodes already removed again within the same batch.
+        if (addedNode.nodeType !== Node.ELEMENT_NODE || !addedNode.isConnected)
+          continue;
+        for (const selector of [...subscriptionsBySelector.keys()]) {
+          scanRootForSelector(addedNode, selector);
+        }
+      }
+    }
+  }
+
+  /**
+   * Starts the shared observer if it is not running. Observes `document`
+   * (not documentElement) so it also works at document-start.
+   * @returns {void}
+   */
+  function ensureObserverRunning() {
+    if (sharedMutationObserver) return;
+    sharedMutationObserver = new MutationObserver(handleMutationRecords);
+    sharedMutationObserver.observe(document, {
       childList: true,
       subtree: true,
     });
+  }
 
-    // Process existing elements on page
-    callbacks.forEach((callbackArray, selector) => {
-      document.querySelectorAll(selector).forEach(element => {
-        executeCallbacks(element, selector, callbackArray);
-      });
-    });
+  /**
+   * Disconnects the shared observer when nothing is subscribed anymore.
+   * @returns {void}
+   */
+  function stopObserverIfIdle() {
+    if (subscriptionsBySelector.size > 0 || !sharedMutationObserver) return;
+    sharedMutationObserver.disconnect();
+    sharedMutationObserver = null;
   }
 
   return {
-    // Register a callback for a specific selector
-    observe: function (selector, callback, processExisting = true) {
-      // Create or retrieve callback array for this selector
-      if (!callbacks.has(selector)) {
-        callbacks.set(selector, []);
-        processedElements.set(selector, new Set());
-      }
-
-      callbacks.get(selector).push(callback);
-
-      // Initialize observer if not already done
-      initializeObserver();
-
-      // Process existing elements if requested
-      if (processExisting) {
-        document.querySelectorAll(selector).forEach(element => {
-          executeCallbacks(element, selector, callbacks.get(selector));
-        });
-      }
-
-      // Return a function to remove this specific callback
-      return function unobserve() {
-        const callbackArray = callbacks.get(selector);
-        if (callbackArray) {
-          const index = callbackArray.indexOf(callback);
-          if (index !== -1) {
-            callbackArray.splice(index, 1);
-          }
-
-          // Remove the selector entry if no callbacks remain
-          if (callbackArray.length === 0) {
-            callbacks.delete(selector);
-            processedElements.delete(selector);
-          }
-        }
+    /**
+     * Registers a callback for elements matching a selector.
+     * @param {string} selector - CSS selector to watch for.
+     * @param {(matchedElement: Element) => void} callback - Called once per matching element.
+     * @param {boolean} [processExisting=true] - Also run for elements already in the document.
+     * @returns {SubscriptionHandle} Handle to unobserve or reset this subscription.
+     */
+    observe(selector, callback, processExisting = true) {
+      /** @type {SelectorSubscription} */
+      const subscription = {
+        selector,
+        callback,
+        processedElements: new WeakSet(),
       };
+
+      let subscriptions = subscriptionsBySelector.get(selector);
+      if (!subscriptions) {
+        subscriptions = new Set();
+        subscriptionsBySelector.set(selector, subscriptions);
+      }
+      subscriptions.add(subscription);
+
+      ensureObserverRunning();
+      if (processExisting) scanRootForSelector(document, selector);
+
+      /**
+       * Removes this subscription and disconnects the shared observer if idle.
+       * @returns {void}
+       */
+      function unobserveSubscription() {
+        const currentSubscriptions = subscriptionsBySelector.get(selector);
+        if (!currentSubscriptions) return;
+        currentSubscriptions.delete(subscription);
+        if (currentSubscriptions.size === 0)
+          subscriptionsBySelector.delete(selector);
+        stopObserverIfIdle();
+      }
+
+      /**
+       * Forgets processed elements for this subscription and re-scans the document.
+       * @returns {void}
+       */
+      function resetSubscription() {
+        subscription.processedElements = new WeakSet();
+        scanRootForSelector(document, selector);
+      }
+
+      /** @type {SubscriptionHandle} */
+      const subscriptionHandle = Object.assign(
+        unobserveSubscription.bind(null),
+        {
+          unobserve: unobserveSubscription,
+          reset: resetSubscription,
+        },
+      );
+      return subscriptionHandle;
     },
 
-    // Reset tracking for a specific selector
-    resetSelector: function (selector) {
-      if (processedElements.has(selector)) {
-        processedElements.get(selector).clear();
-      }
-    },
-
-    // Disconnect and clean up everything
-    disconnect: function () {
-      if (mainObserver) {
-        mainObserver.disconnect();
-        mainObserver = null;
-      }
-      callbacks.clear();
-      processedElements.clear();
+    /**
+     * Disconnects the observer and drops all subscriptions.
+     * @returns {void}
+     */
+    disconnect() {
+      subscriptionsBySelector.clear();
+      stopObserverIfIdle();
     },
   };
 })();
 
-// Modified version of waitForEach using the consolidated observer
+/**
+ * Runs a callback for every element matching a selector, now and in the future.
+ * @param {string} selector - CSS selector to watch for.
+ * @param {(matchedElement: Element, controls: { stop: () => void }) => (void | false)} callback
+ *   Called per element. Return `false` or call `controls.stop()` to stop watching.
+ * @param {{ once?: boolean }} [options] - `once` stops watching right after the initial scan.
+ * @returns {{ unobserve: () => void, reload: () => void }} Controls for this watcher.
+ */
 function waitForEach(selector, callback, options = {}) {
   const { once = false } = options;
-  let stopped = false;
-  let unobserve;
+  let isStopped = false;
+  /** @type {SubscriptionHandle | undefined} */
+  let subscriptionHandle;
 
   const stop = () => {
-    stopped = true;
-    unobserve?.();
+    isStopped = true;
+    subscriptionHandle?.unobserve();
   };
 
-  const wrappedCallback = element => {
-    if (stopped) return;
-
-    const result = callback(element, { stop });
-    if (result === false) stop();
+  const wrappedCallback = matchedElement => {
+    if (isStopped) return;
+    const callbackResult = callback(matchedElement, { stop });
+    if (callbackResult === false) stop();
   };
 
-  // Register with observer manager
-  unobserve = CentralObserverManager.observe(selector, wrappedCallback);
+  subscriptionHandle = CentralObserverManager.observe(
+    selector,
+    wrappedCallback,
+  );
 
-  // observe() may process existing elements synchronously before it returns.
-  if (stopped) unobserve();
+  // observe() can run callbacks synchronously, before the handle was assigned.
+  if (isStopped) subscriptionHandle.unobserve();
 
-  // If once is true, unobserve after processing existing elements
-  if (once) {
-    setTimeout(stop, 0);
-  }
+  if (once) setTimeout(stop, 0);
 
   return {
     unobserve: stop,
-    reload: () => {
-      CentralObserverManager.resetSelector(selector);
-    },
+    reload: () => subscriptionHandle?.reset(),
   };
 }
 

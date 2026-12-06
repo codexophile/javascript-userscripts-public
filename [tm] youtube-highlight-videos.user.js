@@ -1,7 +1,7 @@
 (async function () {
   'use strict';
 
-  GM_addStyle(`
+  GmAddStyle(`
     .cdx-same-uploader { 
       border-radius: 12px; 
       outline: 4px solid #FF4D4D;

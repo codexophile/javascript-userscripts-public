@@ -39,7 +39,7 @@ const FRESHRSS_API_PASSWORD = getSecret('FRESHRSS_API_PASSWORD');
  */
 const CACHE_TTL_MS = 1 * 60 * 1000;
 
-GM_addStyle(`
+GmAddStyle(`
 
   .collapsible-button {
     padding: 3px;
@@ -110,6 +110,7 @@ function setSuffix() {
 //* Beep
 beep();
 function beep() {
+  console.log('beep');
   const blackListUrls = [
     'https://www.google.com/url?q=',
     'https://mail.google.com',
@@ -119,7 +120,7 @@ function beep() {
   if (document.hidden) return;
   //? 👇🏻 browser window is either not focused or minimized
   if (document.hasFocus()) return;
-  GM_setClipboard(`global-document-ready-${document.title}`);
+  // GM_setClipboard(`global-document-ready-${document.title}`);
 }
 
 //* toolbar and toolbar buttons
@@ -442,7 +443,7 @@ generateElements(
   function createButton() {
     const hostEl = toolsPopoverEl;
 
-    GM_addStyle(`
+    GmAddStyle(`
         #page-tools-popover {
           button {
             /* all: initial; */
@@ -530,7 +531,7 @@ waitForEach('h,h1,h2,h3,h4,h5,h6,iframe', element => {
 
 //* toggle mute
 const BTN_ID = 'tab-audio-toggle-btn';
-GM_addStyle(`
+GmAddStyle(`
     #${BTN_ID} {
       background: #2b2b2b;
       color: #fff;
@@ -600,7 +601,7 @@ refreshState();
 
 //  MARK: Ytdlp
 
-GM_addStyle(`
+GmAddStyle(`
     #yt-dlp-popover {
       /* display: flex; */
       flex-direction: column-reverse;

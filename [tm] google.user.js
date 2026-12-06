@@ -45,7 +45,7 @@
 
   const query = '[data-hveid][data-complete]:not(a)';
   const copyBtnClass = 'cdx-google-copy-btn';
-  GM_addStyle(`
+  GmAddStyle(`
     ${query}:has(>.${copyBtnClass}:hover) {
       background-color: #392d5d;
       outline: 1px solid #e3e3e3;

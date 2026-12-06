@@ -637,7 +637,7 @@
       }
       .yt-ts-close:hover { background: var(--yt-ts-surface-hover); color: #fff; }
     `;
-    GM_addStyle(styleText);
+    GmAddStyle(styleText);
   }
 
   async function showPopup(comment, video) {

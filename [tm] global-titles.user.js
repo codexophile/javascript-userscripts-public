@@ -143,7 +143,7 @@ const accentColor = await resolveAccentColor();
 
 applyAccentColor(accentColor);
 
-GM_addStyle(/* css */ `
+GmAddStyle(/* css */ `
     :root {
       --global-title-accent-rgb: 118, 136, 255;
       --global-title-accent-color: rgb(var(--global-title-accent-rgb));

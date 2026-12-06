@@ -16,7 +16,7 @@
   (async function () {
     'use strict';
 
-    // GM_addStyle(`
+    // GmAddStyle(`
     //   body {
     //     /* flex-direction: column; */
     //     overflow: auto;
@@ -38,7 +38,7 @@
 
     const mediaPlayerElQuery = `#media-player, #vplayer`;
 
-    GM_addStyle(`
+    GmAddStyle(`
       div:has(>${mediaPlayerElQuery}) {
         overflow: auto !important;
       }

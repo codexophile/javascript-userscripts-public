@@ -19,7 +19,7 @@ const menuTriggerSelectorArr = ['.dropdown-trigger'];
 const queryForMenuTriggerEls = menuTriggerSelectorArr.join(', ');
 const ITEM_DIMENSIONS = '25px';
 
-GM_addStyle(`
+GmAddStyle(`
 
       #buttonsContainerMain {
 
@@ -71,17 +71,40 @@ JSON.parse = function () {
   // 2. replace it with a wrapper
   var a,
     r = jsonParseOriginal(...arguments); // 3. call the real one, same arguments
+  // 1. "Load more" / infinite scroll responses
   try {
     if (
       (a =
         r?.onResponseReceivedEndpoints?.[0]?.appendContinuationItemsAction
           ?.continuationItems)
     ) {
-      parseSuggestionItems(a); // 4. if it looks like suggestions, harvest it
+      parseAr(a);
     }
   } catch (a) {}
-  // ...two more shape checks...
-  return r; // 5. hand the unchanged result back
+
+  // 2. Navigating to another video (suggestions in the response)
+  try {
+    if (
+      (a =
+        r?.contents?.twoColumnWatchNextResults?.secondaryResults
+          ?.secondaryResults?.results)
+    ) {
+      parseAr(a);
+    }
+  } catch (a) {}
+
+  // 3. Same data, wrapped one level deeper in watchNextResponse
+  try {
+    if (
+      (a =
+        r?.watchNextResponse?.contents?.twoColumnWatchNextResults
+          ?.secondaryResults?.secondaryResults?.results)
+    ) {
+      parseAr(a);
+    }
+  } catch (a) {}
+
+  return r;
 };
 
 /**
@@ -216,11 +239,11 @@ async function setLinkToVidsHref(targetEl, thumbEl) {
   } catch (error) {
     console.error('[YouTube] Failed to resolve channel videos link:', error);
     targetEl.removeAttribute('href');
-    targetEl.textContent = ' unavailable';
+    targetEl.textContent = '☹';
   }
 }
 
-async function getLinkToChannel(thumbEl) {
+async function getLinkToChannel_depricated(thumbEl) {
   const linkToChannelEl = thumbEl.querySelector(
     '[href^="https://www.youtube.com/@"]',
   );

@@ -3,7 +3,7 @@
 
   const SELECTOR = '[href^="/video/"]';
 
-  GM_addStyle(`
+  GmAddStyle(`
     ${SELECTOR} {
       text-overflow: unset;
       white-space: unset;
