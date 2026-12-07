@@ -10,7 +10,7 @@
 
   //* detaching related section
   GmAddStyle(`
-    #related.detached {
+    .detached {
       background: black;
       
       #header {
@@ -29,13 +29,8 @@
     }
   `);
 
-  waitForEach('#related #chips', async chipsEl => {
+  waitForEach('#related #items #contents', async toolbarParentEl => {
     if (!location.href.match(/\/watch/)) return;
-    const relatedEl = chipsEl.closest('#related');
-    if (!relatedEl) {
-      console.log('Error: Could not find #chips element in related section.');
-      return;
-    }
     const detachedStyleProperties = [
       'position',
       'top',
@@ -49,11 +44,23 @@
       detachedStyleProperties.map(property => [
         property,
         {
-          value: relatedEl.style.getPropertyValue(property),
-          priority: relatedEl.style.getPropertyPriority(property),
+          value: toolbarParentEl.style.getPropertyValue(property),
+          priority: toolbarParentEl.style.getPropertyPriority(property),
         },
       ]),
     );
+    const toolbarEl = generateElements(
+      `
+        <div id="toolbar"
+        style="
+          flex-basis: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          margin-bottom: 8px;
+        "></div>`,
+    );
+    toolbarParentEl.prepend(toolbarEl);
     const detachRelatedBtn = generateElements(
       `
         <button
@@ -63,7 +70,7 @@
           ${SVGs.detachRelated}
         </button>
       `,
-      chipsEl,
+      toolbarEl,
     );
     style(
       detachRelatedBtn,
@@ -80,28 +87,29 @@
     let isDetached = false;
 
     detachRelatedBtn.addEventListener('click', () => {
+      const mainEl = document.querySelector('#secondary-inner');
       document.querySelector(`video`).pause();
       isDetached = !isDetached;
 
       if (isDetached) {
-        relatedEl.style.setProperty('position', 'fixed', 'important');
-        relatedEl.style.setProperty('top', '0', 'important');
-        relatedEl.style.setProperty('left', '0', 'important');
-        relatedEl.style.setProperty('z-index', '9999', 'important');
-        relatedEl.style.setProperty('width', '100%', 'important');
-        relatedEl.style.setProperty('height', '100vh', 'important');
-        relatedEl.style.setProperty('overflow-y', 'scroll', 'important');
-        relatedEl.classList.add('detached');
+        mainEl.style.setProperty('position', 'fixed', 'important');
+        mainEl.style.setProperty('top', '0', 'important');
+        mainEl.style.setProperty('left', '0', 'important');
+        mainEl.style.setProperty('z-index', '9999', 'important');
+        mainEl.style.setProperty('width', '100%', 'important');
+        mainEl.style.setProperty('height', '100vh', 'important');
+        mainEl.style.setProperty('overflow-y', 'scroll', 'important');
+        mainEl.classList.add('detached');
       } else {
         detachedStyleProperties.forEach(property => {
           const { value, priority } = originalStyles[property];
           if (value) {
-            relatedEl.style.setProperty(property, value, priority);
+            mainEl.style.setProperty(property, value, priority);
           } else {
-            relatedEl.style.removeProperty(property);
+            mainEl.style.removeProperty(property);
           }
         });
-        relatedEl.classList.remove('detached');
+        mainEl.classList.remove('detached');
       }
 
       detachRelatedBtn.setAttribute('aria-pressed', String(isDetached));
@@ -114,7 +122,7 @@
           title="Hide videos from this uploader"
         >
       `,
-      chipsEl,
+      toolbarEl,
     );
     hideUploaderCheckboxEl.addEventListener('change', () => {
       const thisUploader = document

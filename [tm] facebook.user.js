@@ -26,7 +26,7 @@ generateElements(`<button>Instant</button>`, ytdlpPopoverEl).addEventListener(
       destination: 'Y:\\@TOP\\tiktok',
       mode: 'noprompt',
       browser: cookiesCheckboxEl.checked ? 'firefox' : null,
-      profile: '3vm341ho.default-release',
+      profile: 'private',
     });
   },
 );

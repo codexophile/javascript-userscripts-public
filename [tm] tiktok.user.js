@@ -122,7 +122,7 @@ function initiateYtdlp(url) {
     autoRetryInfoJson: true,
     //? 👇🏻
     browser: 'firefox',
-    profile: '3vm341ho.default-release',
+    profile: 'private',
   });
   addHistoryEntry(url);
 }

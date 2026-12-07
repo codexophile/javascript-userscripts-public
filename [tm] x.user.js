@@ -8,7 +8,6 @@ const twitterPopover = addPopup('twitter-popover');
 const twitterBtnEl = addButton('', twitterPopover);
 generateElements(SVG, twitterBtnEl);
 
-
 /**
  * Fetches available Nitter instances and adds their RSS-capable links to the
  * Twitter popover.
@@ -198,7 +197,7 @@ const createDownloadButton = destination => {
       destination: destination,
       mode: 'noprompt',
       browser: 'firefox',
-      profile: '3vm341ho.default-release',
+      profile: 'private',
     });
     console.log('Download initiated for:', tweetUrl);
   });

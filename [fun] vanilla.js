@@ -315,10 +315,14 @@ function disableDebuggingObstructions(options = {}) {
   return restoreDebuggingObstructions;
 }
 
-async function repeat(times, repeatWhat) {
-  console.log('dfdfdf');
+function repeat(times, repeatWhat) {
   for (let index = 0; index < times; index++) {
-    console.log('index in', index);
+    repeatWhat(index);
+  }
+}
+
+async function asyncRepeat(times, repeatWhat) {
+  for (let index = 0; index < times; index++) {
     await repeatWhat(index);
   }
 }
@@ -4808,7 +4812,7 @@ function getStreamwishQuery() {
 
 function getDoodHosts() {
   const doodHosts = [
-    'my3cloud',
+    'my3cloud.com',
     'playmogo.com',
     'myvidplay',
     'dsvplay',

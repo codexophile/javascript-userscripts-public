@@ -350,7 +350,7 @@ async function createStoryboardGalleryItem(item, targetElement, index, total) {
       invokeDownloader('ytdlp', {
         urlToDownload: item.href,
         browser: 'firefox',
-        profile: '3vm341ho.default-release',
+        profile: 'private',
         destination: 'Y:\\@TOP\\yt-ind',
         mode: 'noprompt',
       });

@@ -46,7 +46,7 @@
       () => {
         invokeDownloader('ytdlp', {
           browser: 'firefox',
-          profile: '3vm341ho.default-release',
+          profile: 'private',
           urlToDownload: getTwitterUrl(url),
           destination: 'Y:\\@ANY\\twitter\\',
           mode: 'noprompt',
@@ -58,7 +58,7 @@
       () => {
         invokeDownloader('gallerydl', {
           browser: 'firefox',
-          profile: '3vm341ho.default-release',
+          profile: 'private',
           urlToDownload: getTwitterUrl(url),
           destination: 'Y:\\Pic\\gallery-dl',
           mode: 'auto-start',

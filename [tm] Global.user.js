@@ -667,7 +667,7 @@ GM_addElement(mainContainerEl, 'button', {
       urlToDownload: location.href,
       mode: 'list',
       browser: 'firefox',
-      profile: '3vm341ho.default-release',
+      profile: 'private',
     });
   },
 });
@@ -677,8 +677,8 @@ GM_addElement(mainContainerEl, 'button', {
     invokeDownloader('ytdlp', {
       urlToDownload: location.href,
       mode: 'get-infojson',
-      // browser: 'firefox',
-      // profile: '3vm341ho.default-release',
+      browser: 'firefox',
+      profile: 'private',
     });
   },
 });
@@ -699,7 +699,7 @@ GM_addElement(mainContainerEl, 'button', {
       mode: 'thumbnails',
       destination: 'Y:\\#thumbnails-and-storyboards',
       browser: cookiesCheckboxEl.checked ? 'firefox' : null,
-      profile: '3vm341ho.default-release',
+      profile: 'private',
     });
   },
 });
@@ -712,7 +712,7 @@ GM_addElement(mainContainerEl, 'button', {
       mode: 'storyboards',
       destination: 'Y:\\#thumbnails-and-storyboards',
       browser: cookiesCheckboxEl.checked ? 'firefox' : null,
-      profile: '3vm341ho.default-release',
+      profile: 'private',
     });
   },
 });

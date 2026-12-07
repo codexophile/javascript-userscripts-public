@@ -19,7 +19,7 @@ const menuTriggerSelectorArr = ['.dropdown-trigger'];
 const queryForMenuTriggerEls = menuTriggerSelectorArr.join(', ');
 const ITEM_DIMENSIONS = '25px';
 
-GmAddStyle(`
+GM_addStyle(`
 
       #buttonsContainerMain {
 
@@ -71,40 +71,17 @@ JSON.parse = function () {
   // 2. replace it with a wrapper
   var a,
     r = jsonParseOriginal(...arguments); // 3. call the real one, same arguments
-  // 1. "Load more" / infinite scroll responses
   try {
     if (
       (a =
         r?.onResponseReceivedEndpoints?.[0]?.appendContinuationItemsAction
           ?.continuationItems)
     ) {
-      parseAr(a);
+      parseSuggestionItems(a); // 4. if it looks like suggestions, harvest it
     }
   } catch (a) {}
-
-  // 2. Navigating to another video (suggestions in the response)
-  try {
-    if (
-      (a =
-        r?.contents?.twoColumnWatchNextResults?.secondaryResults
-          ?.secondaryResults?.results)
-    ) {
-      parseAr(a);
-    }
-  } catch (a) {}
-
-  // 3. Same data, wrapped one level deeper in watchNextResponse
-  try {
-    if (
-      (a =
-        r?.watchNextResponse?.contents?.twoColumnWatchNextResults
-          ?.secondaryResults?.secondaryResults?.results)
-    ) {
-      parseAr(a);
-    }
-  } catch (a) {}
-
-  return r;
+  // ...two more shape checks...
+  return r; // 5. hand the unchanged result back
 };
 
 /**
@@ -176,7 +153,7 @@ waitForEach(queryForThumbEls, thumbEl => {
       destination: 'x:\\tiktok',
       mode: 'noprompt',
       browser: 'firefox',
-      profile: '3vm341ho.default-release',
+      profile: 'private',
     });
   });
 
@@ -237,24 +214,16 @@ async function setLinkToVidsHref(targetEl, thumbEl) {
     targetEl.href = `${linkToChannel}/videos`;
     targetEl.textContent = '🖿';
   } catch (error) {
-    console.error('[YouTube] Failed to resolve channel videos link:', error);
+    console.error('[YouTube] Failed to resolve channel videos link:', {
+      error,
+      targetEl,
+    });
     targetEl.removeAttribute('href');
     targetEl.textContent = '☹';
   }
 }
 
 async function getLinkToChannel_depricated(thumbEl) {
-  const linkToChannelEl = thumbEl.querySelector(
-    '[href^="https://www.youtube.com/@"]',
-  );
-  if (linkToChannelEl) {
-    const matches = linkToChannelEl.href.match(/@(.+?)(\/|$)/);
-    if (matches) return `https://www.youtube.com/@${matches[1]}`;
-  }
-  const itemEl = thumbEl.closest('[data-pe-identifier]');
-  const channelUid = itemEl?.getAttribute('data-pe-identifier');
-  if (channelUid) return `https://www.youtube.com/channel/${channelUid}`;
-
   const videoLinkEl = thumbEl.parentElement.querySelector('a');
   if (!videoLinkEl) return null;
   const videoId = getVideoIdFromLink(videoLinkEl);
@@ -537,6 +506,21 @@ function extractContentIdCandidates(hrefValue) {
  * }
  */
 function getLinkToChannel(suggestedItemEl) {
+  // attempt 1
+  const linkToChannelEl = suggestedItemEl.querySelector(
+    '[href^="https://www.youtube.com/@"]',
+  );
+  if (linkToChannelEl) {
+    const matches = linkToChannelEl.href.match(/@(.+?)(\/|$)/);
+    if (matches) return `https://www.youtube.com/@${matches[1]}`;
+  }
+
+  // attempt 2
+  const itemEl = suggestedItemEl.closest('[data-pe-identifier]');
+  const channelUid = itemEl?.getAttribute('data-pe-identifier');
+  if (channelUid) return `https://www.youtube.com/channel/${channelUid}`;
+
+  // attempt 3
   const videoLinkElement =
     suggestedItemEl.querySelector(TILE_TITLE_LINK_SELECTOR) ??
     suggestedItemEl.closest('a[href]') ??

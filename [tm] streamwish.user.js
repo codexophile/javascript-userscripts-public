@@ -15,6 +15,7 @@
 
   (async function () {
     'use strict';
+    console.log('streamwi');
 
     // GmAddStyle(`
     //   body {
@@ -47,12 +48,6 @@
       }
     `);
 
-    console.log('before');
-    const thumbEl = await waitFor('.jw-time-thumb[style*="background-image"]');
-    console.log('after', thumbEl);
-    const storyboardUrl =
-      thumbEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
-
     const videoEl = document.querySelector(`video[src]`);
     videoEl.volume = 0.01;
     // playerEl.style.height = '70vh';
@@ -62,6 +57,11 @@
       `<div></div>`,
       mediaPlayerEl.parentElement,
     );
+
+    const videoId = location.pathname.split('/').pop();
+    const storyboardHost = await getStoryboardHost();
+    const storyboardUrl = `https://${storyboardHost}/${videoId}0000.jpg`;
+    console.log(storyboardUrl);
 
     await storyboardV2({
       parent: storyboardParent,
@@ -74,3 +74,24 @@
     });
   })();
 })();
+
+async function getStoryboardHost() {
+  const previewEl = document.querySelector(`.jw-preview.jw-reset`);
+  const previewImgUrl =
+    previewEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
+  const urlObj = new URL(previewImgUrl);
+  return urlObj.hostname;
+  const storyboardUrl = previewImgUrl
+    .replace(/\/thumbs\//, '/storyboards/')
+    .replace(/\/thumbs\//, '/storyboards/');
+  return storyboardUrl;
+  console.log('before');
+  let thumbEl;
+  try {
+    thumbEl = await waitFor('.jw-time-thumb[style*="background-image"]');
+  } catch (error) {
+    console.log(error.message);
+  }
+  console.log('after', thumbEl);
+  const storybo_ardUrl = thumbEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
+}
