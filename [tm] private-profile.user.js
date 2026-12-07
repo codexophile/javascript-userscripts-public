@@ -20,11 +20,9 @@ function handleUserPresence(isAway) {
     mediaEls.forEach(mediaEl => {
       if (!mediaEl.paused) {
         mediaEl.pause();
-        console.log('User is away. Pausing media.');
       }
     });
   } else {
-    console.log('User is back.');
   }
 }
 
