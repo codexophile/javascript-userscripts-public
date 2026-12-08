@@ -31,6 +31,14 @@
 
   waitForEach('#related #items #contents', async toolbarParentEl => {
     if (!location.href.match(/\/watch/)) return;
+    let attachToEl = toolbarParentEl;
+    const attachToPreferredEl = document.querySelector(
+      'yt-chip-cloud-renderer > #container',
+    );
+    console.log(attachToPreferredEl);
+    if (attachToPreferredEl) {
+      attachToEl = attachToPreferredEl;
+    }
     const detachedStyleProperties = [
       'position',
       'top',
@@ -53,14 +61,14 @@
       `
         <div id="toolbar"
         style="
-          flex-basis: 100%;
+          /* flex-basis: 100%; */
           display: flex;
           align-items: center;
           justify-content: flex-end;
-          margin-bottom: 8px;
+          margin-bottom: 0 8px;
         "></div>`,
     );
-    toolbarParentEl.prepend(toolbarEl);
+    attachToEl.prepend(toolbarEl);
     const detachRelatedBtn = generateElements(
       `
         <button
