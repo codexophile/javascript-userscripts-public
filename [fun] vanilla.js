@@ -1236,16 +1236,17 @@ function timer(interval = 1000, tick = null, done = null) {
 /**
  * A single registered callback for a CSS selector, with its own record of
  * which elements it has already been run against.
- * @typedef {Object} SelectorSubscription
- * @property {string} selector - CSS selector this subscription watches.
- * @property {(matchedElement: Element) => void} callback - Invoked once per matching element.
- * @property {WeakSet<Element>} processedElements - Elements this callback has already handled.
- */
-
-/**
- * Handle returned by {@link CentralObserverManager.observe}. Callable directly
- * (backward compatible with the original API) and also exposes named methods.
- * @typedef {(() => void) & { unobserve: () => void, reset: () => void }} SubscriptionHandle
+ *
+ * @typedef {Object} ObserverSubscription
+ * @property {string} selector
+ * @property {(el: Element) => void} callback
+ * @property {WeakSet<Element>} seen
+ * @property {Document | Element | DocumentFragment} parentEl
+ * @property {string | RegExp | ((text: string, el: Element) => boolean) | null} textToMatch
+ * @property {boolean} once
+ * @property {boolean} attributes
+ * @property {string[] | undefined} attributeFilter
+ * @property {boolean} active
  */
 
 /**
@@ -1253,257 +1254,476 @@ function timer(interval = 1000, tick = null, done = null) {
  * selector-based callbacks. Uses a single observer for all subscriptions.
  */
 const CentralObserverManager = (function createCentralObserverManager() {
-  /** @type {MutationObserver | null} */
-  let sharedMutationObserver = null;
+  /** @type {Set<ObserverSubscription>} */
+  const subscriptions = new Set();
 
-  /** @type {Map<string, Set<SelectorSubscription>>} */
-  const subscriptionsBySelector = new Map();
+  let isObserving = false;
+  let currentConfigKey = '';
+
+  const observer = new MutationObserver(handleMutations);
 
   /**
-   * Runs one subscription's callback for an element unless already processed.
-   * Errors are caught so one bad callback cannot break the others.
-   * @param {SelectorSubscription} subscription - Subscription to run.
-   * @param {Element} matchedElement - Element that matched the subscription's selector.
-   * @returns {void}
+   * Checks whether `el` matches the optional `textToMatch` condition.
+   * Uses `textContent` instead of `innerText` to avoid triggering layout reflows.
+   *
+   * @param {Element} el
+   * @param {ObserverSubscription['textToMatch']} textToMatch
+   * @returns {boolean}
    */
-  function runSubscriptionForElement(subscription, matchedElement) {
-    if (subscription.processedElements.has(matchedElement)) return;
-    subscription.processedElements.add(matchedElement);
+  function matchesText(el, textToMatch) {
+    if (textToMatch == null) return true;
+    const text = el.textContent ?? '';
+
+    if (typeof textToMatch === 'string') {
+      return text.includes(textToMatch);
+    }
+    if (textToMatch instanceof RegExp) {
+      if (textToMatch.global || textToMatch.sticky) {
+        textToMatch.lastIndex = 0;
+      }
+      return textToMatch.test(text);
+    }
+    if (typeof textToMatch === 'function') {
+      return Boolean(textToMatch(text, el));
+    }
+    return false;
+  }
+
+  /**
+   * Ensures `el` is within `parentEl` (strict descendant when `parentEl` is an Element).
+   *
+   * @param {Element} el
+   * @param {Document | Element | DocumentFragment} parentEl
+   * @returns {boolean}
+   */
+  function isWithinScope(el, parentEl) {
+    if (parentEl === document) return el.isConnected;
+    return el !== parentEl && parentEl.contains(el);
+  }
+
+  /**
+   * Recomputes the minimal MutationObserver options needed for active subscriptions.
+   * Disconnects completely when no subscriptions remain.
+   */
+  function updateObserverConfig() {
+    if (subscriptions.size === 0) {
+      if (isObserving) {
+        observer.disconnect();
+        isObserving = false;
+        currentConfigKey = '';
+      }
+      return;
+    }
+
+    let needCharData = false;
+    let needAttrs = false;
+    let allAttrsFiltered = true;
+    const attrFilterSet = new Set();
+
+    for (const sub of subscriptions) {
+      if (sub.textToMatch != null) {
+        needCharData = true;
+      }
+      if (sub.attributes) {
+        needAttrs = true;
+        if (Array.isArray(sub.attributeFilter) && sub.attributeFilter.length > 0) {
+          for (const attr of sub.attributeFilter) {
+            attrFilterSet.add(attr);
+          }
+        } else {
+          allAttrsFiltered = false;
+        }
+      }
+    }
+
+    /** @type {MutationObserverInit} */
+    const config = {
+      childList: true,
+      subtree: true,
+    };
+
+    if (needCharData) {
+      config.characterData = true;
+    }
+
+    if (needAttrs) {
+      config.attributes = true;
+      if (allAttrsFiltered && attrFilterSet.size > 0) {
+        config.attributeFilter = [...attrFilterSet];
+      }
+    }
+
+    const nextConfigKey = JSON.stringify(config);
+    if (isObserving && nextConfigKey === currentConfigKey) {
+      return;
+    }
+
+    // Flush any queued records before reconfiguring the observer.
+    if (isObserving) {
+      const pending = observer.takeRecords();
+      if (pending.length > 0) {
+        handleMutations(pending);
+      }
+    }
+
+    // Observing `document` directly works even at `@run-at document-start`
+    // before `document.documentElement` or `document.body` exists.
+    observer.observe(document, config);
+    isObserving = true;
+    currentConfigKey = nextConfigKey;
+  }
+
+  /**
+   * @param {ObserverSubscription} sub
+   */
+  function removeSubscription(sub) {
+    if (!sub.active) return;
+    sub.active = false;
+    subscriptions.delete(sub);
+    updateObserverConfig();
+  }
+
+  /**
+   * Attempts to fire `sub.callback` for `el` if all conditions are satisfied.
+   *
+   * @param {ObserverSubscription} sub
+   * @param {Element} el
+   */
+  function tryInvoke(sub, el) {
+    if (!sub.active || sub.seen.has(el)) return;
+    if (!isWithinScope(el, sub.parentEl)) return;
+    if (!matchesText(el, sub.textToMatch)) return;
+
+    // Mark seen only AFTER text matches so elements whose text arrives later
+    // can still be matched on subsequent text/child mutations.
+    sub.seen.add(el);
+
+    if (sub.once) {
+      removeSubscription(sub);
+    }
+
     try {
-      subscription.callback(matchedElement);
-    } catch (callbackError) {
-      console.error(
-        '[CentralObserverManager] Callback failed for',
-        subscription.selector,
-        callbackError,
-      );
+      sub.callback(el);
+    } catch (err) {
+      console.error(`[CentralObserverManager] Callback error for "${sub.selector}":`, err);
     }
   }
 
   /**
-   * Dispatches a matched element to every subscription registered for a selector.
-   * Iterates over a copy so callbacks may safely unobserve while running.
-   * @param {string} selector - Selector that matched.
-   * @param {Element} matchedElement - The matched element.
-   * @returns {void}
+   * Processes a batch of MutationRecords efficiently.
+   *
+   * @param {MutationRecord[]} mutations
    */
-  function dispatchMatchedElement(selector, matchedElement) {
-    const subscriptions = subscriptionsBySelector.get(selector);
-    if (!subscriptions) return;
-    for (const subscription of [...subscriptions]) {
-      runSubscriptionForElement(subscription, matchedElement);
-    }
-  }
+  function handleMutations(mutations) {
+    if (subscriptions.size === 0 || mutations.length === 0) return;
 
-  /**
-   * Finds elements matching a selector at or under a root and dispatches them.
-   * Uses a single querySelectorAll per root instead of querySelector + querySelectorAll.
-   * @param {Document | Element} rootNode - Root to check (itself, if an element, plus descendants).
-   * @param {string} selector - CSS selector to look for.
-   * @returns {void}
-   */
-  function scanRootForSelector(rootNode, selector) {
-    if (rootNode.nodeType === Node.ELEMENT_NODE && rootNode.matches(selector)) {
-      dispatchMatchedElement(selector, rootNode);
-    }
-    for (const descendantElement of rootNode.querySelectorAll(selector)) {
-      dispatchMatchedElement(selector, descendantElement);
-    }
-  }
+    /** @type {Set<Element>} */
+    const addedElements = new Set();
+    /** @type {Set<Element>} */
+    const textCheckTargets = new Set();
+    /** @type {Set<Element>} */
+    const attrCheckTargets = new Set();
 
-  /**
-   * MutationObserver callback. Only inspects nodes that were actually added.
-   * @param {MutationRecord[]} mutationRecords - Batched mutation records.
-   * @returns {void}
-   */
-  function handleMutationRecords(mutationRecords) {
-    for (const mutationRecord of mutationRecords) {
-      for (const addedNode of mutationRecord.addedNodes) {
-        // Skip text nodes and nodes already removed again within the same batch.
-        if (addedNode.nodeType !== Node.ELEMENT_NODE || !addedNode.isConnected)
+    let hasTextSubs = false;
+    let hasAttrSubs = false;
+    for (const sub of subscriptions) {
+      if (sub.textToMatch != null) hasTextSubs = true;
+      if (sub.attributes) hasAttrSubs = true;
+      if (hasTextSubs && hasAttrSubs) break;
+    }
+
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+
+      if (m.type === 'childList') {
+        const added = m.addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          const node = added[j];
+          // Skip non-elements and transient nodes already detached in the same tick.
+          if (node.nodeType === 1 && node.isConnected) {
+            addedElements.add(/** @type {Element} */ (node));
+          }
+        }
+
+        // Text can be added/changed via childList (e.g., `el.textContent = 'foo'`
+        // inserts a Text node, or a child <span> with text is appended/removed).
+        if (hasTextSubs && m.target.isConnected) {
+          const targetEl = m.target.nodeType === 1
+            ? /** @type {Element} */ (m.target)
+            : m.target.parentElement;
+          if (targetEl) textCheckTargets.add(targetEl);
+        }
+      } else if (m.type === 'characterData' && hasTextSubs) {
+        const parent = m.target.parentElement;
+        if (parent && parent.isConnected) {
+          textCheckTargets.add(parent);
+        }
+      } else if (m.type === 'attributes' && hasAttrSubs) {
+        const target = /** @type {Element} */ (m.target);
+        if (target.nodeType === 1 && target.isConnected) {
+          attrCheckTargets.add(target);
+        }
+      }
+    }
+
+    // Deduplicate nested added nodes: if an ancestor is in `addedElements`,
+    // scanning the ancestor will already cover all of its descendants.
+    /** @type {Element[]} */
+    const rootsToScan = [];
+    for (const el of addedElements) {
+      let parent = el.parentElement;
+      let coveredByAncestor = false;
+      while (parent) {
+        if (addedElements.has(parent)) {
+          coveredByAncestor = true;
+          break;
+        }
+        parent = parent.parentElement;
+      }
+      if (!coveredByAncestor) {
+        rootsToScan.push(el);
+      }
+    }
+
+    const activeSubs = [...subscriptions];
+
+    for (const sub of activeSubs) {
+      if (!sub.active) continue;
+
+      // 1. Scan newly inserted element subtrees
+      for (let i = 0; i < rootsToScan.length; i++) {
+        if (!sub.active) break;
+        const root = rootsToScan[i];
+
+        if (
+          sub.parentEl !== document &&
+          !sub.parentEl.contains(root) &&
+          !root.contains(sub.parentEl)
+        ) {
           continue;
-        for (const selector of [...subscriptionsBySelector.keys()]) {
-          scanRootForSelector(addedNode, selector);
+        }
+
+        if (root.matches(sub.selector)) {
+          tryInvoke(sub, root);
+          if (!sub.active) break;
+        }
+
+        const descendants = root.querySelectorAll(sub.selector);
+        for (let j = 0; j < descendants.length; j++) {
+          if (!sub.active) break;
+          tryInvoke(sub, descendants[j]);
+        }
+      }
+
+      // 2. Re-check ancestors where text/children mutated (for textToMatch)
+      if (sub.active && sub.textToMatch != null && textCheckTargets.size > 0) {
+        const visitedAncestors = new Set();
+        for (const target of textCheckTargets) {
+          if (!sub.active) break;
+          let cur = target;
+          while (cur && cur.nodeType === 1) {
+            if (visitedAncestors.has(cur)) break;
+            visitedAncestors.add(cur);
+
+            if (cur.matches(sub.selector)) {
+              tryInvoke(sub, cur);
+              if (!sub.active) break;
+            }
+            if (cur === sub.parentEl) break;
+            cur = cur.parentElement;
+          }
+        }
+      }
+
+      // 3. Re-check elements where attributes mutated (only if opted in)
+      if (sub.active && sub.attributes && attrCheckTargets.size > 0) {
+        for (const target of attrCheckTargets) {
+          if (!sub.active) break;
+          if (
+            sub.parentEl !== document &&
+            !sub.parentEl.contains(target) &&
+            !target.contains(sub.parentEl)
+          ) {
+            continue;
+          }
+
+          if (target.matches(sub.selector)) {
+            tryInvoke(sub, target);
+            if (!sub.active) break;
+          }
+
+          // Covers selectors like `.loaded .btn` when `.loaded` is added to an existing parent
+          const descendants = target.querySelectorAll(sub.selector);
+          for (let j = 0; j < descendants.length; j++) {
+            if (!sub.active) break;
+            tryInvoke(sub, descendants[j]);
+          }
         }
       }
     }
   }
 
   /**
-   * Starts the shared observer if it is not running. Observes `document`
-   * (not documentElement) so it also works at document-start.
-   * @returns {void}
+   * Registers a selector subscription, runs an initial scan, and starts observing.
+   *
+   * @param {string} selector
+   * @param {(el: Element) => void} callback
+   * @param {Object} [options]
+   * @param {Document | Element | DocumentFragment} [options.parentEl=document]
+   * @param {ObserverSubscription['textToMatch']} [options.textToMatch=null]
+   * @param {boolean} [options.once=false]
+   * @param {boolean} [options.attributes=false]
+   * @param {string[]} [options.attributeFilter]
+   * @param {AbortSignal | null} [options.signal=null]
+   * @returns {() => void} Unsubscribe function
    */
-  function ensureObserverRunning() {
-    if (sharedMutationObserver) return;
-    sharedMutationObserver = new MutationObserver(handleMutationRecords);
-    sharedMutationObserver.observe(document, {
-      childList: true,
-      subtree: true,
-    });
-  }
+  function subscribe(selector, callback, options = {}) {
+    const {
+      parentEl = document,
+      textToMatch = null,
+      once = false,
+      attributes = false,
+      attributeFilter = undefined,
+      signal = null,
+    } = options;
 
-  /**
-   * Disconnects the shared observer when nothing is subscribed anymore.
-   * @returns {void}
-   */
-  function stopObserverIfIdle() {
-    if (subscriptionsBySelector.size > 0 || !sharedMutationObserver) return;
-    sharedMutationObserver.disconnect();
-    sharedMutationObserver = null;
+    if (typeof selector !== 'string' || !selector.trim()) {
+      throw new TypeError('Selector must be a non-empty string.');
+    }
+    if (!parentEl || typeof parentEl.querySelectorAll !== 'function') {
+      throw new TypeError('parentEl must be a Document, Element, or DocumentFragment.');
+    }
+    if (signal?.aborted) {
+      return () => {};
+    }
+
+    /** @type {ObserverSubscription} */
+    const sub = {
+      selector,
+      callback,
+      seen: new WeakSet(),
+      parentEl,
+      textToMatch,
+      once,
+      attributes,
+      attributeFilter,
+      active: true,
+    };
+
+    // Initial scan (also validates the CSS selector synchronously).
+    const initialMatches = parentEl.querySelectorAll(selector);
+    for (let i = 0; i < initialMatches.length; i++) {
+      if (!sub.active) break;
+      tryInvoke(sub, initialMatches[i]);
+    }
+
+    // If `once: true` already matched and resolved during the initial scan, no need to observe.
+    if (!sub.active) {
+      return () => {};
+    }
+
+    subscriptions.add(sub);
+    updateObserverConfig();
+
+    const onAbort = () => unsubscribe();
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    function unsubscribe() {
+      if (signal) {
+        signal.removeEventListener('abort', onAbort);
+      }
+      removeSubscription(sub);
+    }
+
+    return unsubscribe;
   }
 
   return {
-    /**
-     * Registers a callback for elements matching a selector.
-     * @param {string} selector - CSS selector to watch for.
-     * @param {(matchedElement: Element) => void} callback - Called once per matching element.
-     * @param {boolean} [processExisting=true] - Also run for elements already in the document.
-     * @returns {SubscriptionHandle} Handle to unobserve or reset this subscription.
-     */
-    observe(selector, callback, processExisting = true) {
-      /** @type {SelectorSubscription} */
-      const subscription = {
-        selector,
-        callback,
-        processedElements: new WeakSet(),
-      };
-
-      let subscriptions = subscriptionsBySelector.get(selector);
-      if (!subscriptions) {
-        subscriptions = new Set();
-        subscriptionsBySelector.set(selector, subscriptions);
-      }
-      subscriptions.add(subscription);
-
-      ensureObserverRunning();
-      if (processExisting) scanRootForSelector(document, selector);
-
-      /**
-       * Removes this subscription and disconnects the shared observer if idle.
-       * @returns {void}
-       */
-      function unobserveSubscription() {
-        const currentSubscriptions = subscriptionsBySelector.get(selector);
-        if (!currentSubscriptions) return;
-        currentSubscriptions.delete(subscription);
-        if (currentSubscriptions.size === 0)
-          subscriptionsBySelector.delete(selector);
-        stopObserverIfIdle();
-      }
-
-      /**
-       * Forgets processed elements for this subscription and re-scans the document.
-       * @returns {void}
-       */
-      function resetSubscription() {
-        subscription.processedElements = new WeakSet();
-        scanRootForSelector(document, selector);
-      }
-
-      /** @type {SubscriptionHandle} */
-      const subscriptionHandle = Object.assign(
-        unobserveSubscription.bind(null),
-        {
-          unobserve: unobserveSubscription,
-          reset: resetSubscription,
-        },
-      );
-      return subscriptionHandle;
-    },
-
-    /**
-     * Disconnects the observer and drops all subscriptions.
-     * @returns {void}
-     */
-    disconnect() {
-      subscriptionsBySelector.clear();
-      stopObserverIfIdle();
+    subscribe,
+    get subscriptionCount() {
+      return subscriptions.size;
     },
   };
 })();
 
 /**
  * Runs a callback for every element matching a selector, now and in the future.
- * @param {string} selector - CSS selector to watch for.
- * @param {(matchedElement: Element, controls: { stop: () => void }) => (void | false)} callback
- *   Called per element. Return `false` or call `controls.stop()` to stop watching.
- * @param {{ once?: boolean }} [options] - `once` stops watching right after the initial scan.
- * @returns {{ unobserve: () => void, reload: () => void }} Controls for this watcher.
+ *
+ * @param {string} selector
+ * @param {(el: Element) => void} callback
+ * @param {Object} [options]
+ * @param {Document | Element | DocumentFragment} [options.parentEl=document]
+ * @param {string | RegExp | ((text: string, el: Element) => boolean) | null} [options.textToMatch=null]
+ * @param {boolean} [options.attributes=false]
+ * @param {string[]} [options.attributeFilter]
+ * @param {AbortSignal | null} [options.signal=null]
+ * @returns {() => void} Call to stop observing for this subscription
  */
 function waitForEach(selector, callback, options = {}) {
-  const { once = false } = options;
-  let isStopped = false;
-  /** @type {SubscriptionHandle | undefined} */
-  let subscriptionHandle;
-
-  const stop = () => {
-    isStopped = true;
-    subscriptionHandle?.unobserve();
-  };
-
-  const wrappedCallback = matchedElement => {
-    if (isStopped) return;
-    const callbackResult = callback(matchedElement, { stop });
-    if (callbackResult === false) stop();
-  };
-
-  subscriptionHandle = CentralObserverManager.observe(
-    selector,
-    wrappedCallback,
-  );
-
-  // observe() can run callbacks synchronously, before the handle was assigned.
-  if (isStopped) subscriptionHandle.unobserve();
-
-  if (once) setTimeout(stop, 0);
-
-  return {
-    unobserve: stop,
-    reload: () => subscriptionHandle?.reset(),
-  };
+  if (typeof callback !== 'function') {
+    throw new TypeError('waitForEach: callback must be a function.');
+  }
+  return CentralObserverManager.subscribe(selector, callback, {
+    ...options,
+    once: false,
+  });
 }
 
 /**
  * Waits for an element matching a selector and optional text within a scope.
+ * When text is specified, the wait also detects text added after the element
+ * itself has been inserted.
  *
- * @param {string} selector CSS selector used to find the element.
- * @param {?string} textToMatch Optional text that must be contained in the element.
- * @param {Element|Document} parentEl Root element to search within. Defaults to the document.
- * @returns {Promise<Element>} Promise resolved with the matching element.
- * @example
- * const button = await waitFor('.submit-button', null, modalElement);
+ * @param {string} selector
+ * @param {string | RegExp | ((text: string, el: Element) => boolean) | null} [textToMatch=null]
+ * @param {Document | Element | DocumentFragment} [parentEl=document]
+ * @param {number} [timeOut=0] Timeout in ms (0 or omitted = wait indefinitely)
+ * @returns {Promise<Element>}
  */
-function waitFor(selector, textToMatch = null, parentEl = document) {
-  return new Promise(resolve => {
-    // Check if element already exists
-    const existing = [...parentEl.querySelectorAll(selector)].find(
-      element =>
-        textToMatch === null || element.textContent.includes(textToMatch),
-    );
-    if (existing) {
-      resolve(existing);
-      return;
+function waitFor(selector, textToMatch = null, parentEl = document, timeOut = 0) {
+  return new Promise((resolve, reject) => {
+    let timerId = null;
+    let unsubscribe = null;
+
+    const cleanup = () => {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+      }
+    };
+
+    if (typeof timeOut === 'number' && timeOut > 0 && Number.isFinite(timeOut)) {
+      timerId = setTimeout(() => {
+        cleanup();
+        const err = new Error(`waitFor timed out after ${timeOut}ms for selector "${selector}"`);
+        err.name = 'TimeoutError';
+        reject(err);
+      }, timeOut);
     }
 
-    // Set up observer to wait for element
-    const unobserve = CentralObserverManager.observe(
-      selector,
-      element => {
-        if (!parentEl.contains(element)) {
-          return;
+    try {
+      unsubscribe = CentralObserverManager.subscribe(
+        selector,
+        (el) => {
+          cleanup();
+          resolve(el);
+        },
+        {
+          parentEl,
+          textToMatch,
+          once: true,
         }
-        if (
-          textToMatch !== null &&
-          !element.textContent.includes(textToMatch)
-        ) {
-          return;
-        }
-        unobserve(); // Remove the observer once found
-        resolve(element);
-      },
-      false,
-    ); // Don't process existing elements (we already checked)
+      );
+    } catch (err) {
+      cleanup();
+      reject(err);
+    }
   });
 }
 
