@@ -16,6 +16,38 @@ const SVGS = {
 };
 
 /**
+ * Base URL the browser uses to download radar rules. `localhost` is the most
+ * reliable choice from the browser on Windows.
+ * @type {string}
+ */
+const RADAR_RULES_FETCH_BASE_URL = 'http://localhost:1200';
+
+/**
+ * Base URL placed in the generated feed URLs. This must be reachable from
+ * inside the FreshRSS container, so it uses `host.docker.internal`.
+ * @type {string}
+ */
+const GENERATED_FEED_BASE_URL = 'http://rsshub:1200';
+
+/**
+ * How long cached radar rules stay fresh, in milliseconds (2 hours).
+ * @type {number}
+ */
+const RADAR_RULES_MAX_AGE_MILLISECONDS = 2 * 60 * 60 * 1000;
+
+/**
+ * Storage key for the cached radar rules.
+ * @type {string}
+ */
+const RADAR_RULES_CACHE_STORAGE_KEY = 'radarRulesCache';
+
+/**
+ * DOM id of the floating panel, used to find and replace it on refresh.
+ * @type {string}
+ */
+const FEED_PANEL_ELEMENT_ID = 'rsshub-feed-finder-panel';
+
+/**
  * Base URL of the FreshRSS instance, without a trailing slash.
  * @type {string}
  */
@@ -110,7 +142,7 @@ function setSuffix() {
 //* Beep
 beep();
 function beep() {
-  console.log('beep');
+  // console.log('beep');
   const blackListUrls = [
     'https://www.google.com/url?q=',
     'https://mail.google.com',
@@ -694,6 +726,9 @@ GM_addElement(mainContainerEl, 'button', {
     ) {
       urlToDownload = `tiktokuser:${locationPathname.replace('/@', '')}`;
     } else urlToDownload = location.href;
+    const cookiesFromBrowser = cookiesCheckboxEl.checked ? true : null;
+    alert(cookiesFromBrowser);
+    return;
     invokeDownloader('ytdlp', {
       urlToDownload,
       mode: 'thumbnails',
@@ -755,6 +790,12 @@ async function reloadRss() {
   }
   if (locationHost === 'x.com') {
   }
+
+  console.log('before');
+  const rsshubFeeds = await getRsshubFeedsForCurrentPage();
+  rssLinks.push(...rsshubFeeds);
+  console.log(rssLinks);
+
   rssBtnEl.replaceChildren();
   let hasRss = rssLinks.length > 0;
 
@@ -1070,4 +1111,273 @@ function reloadMeta({ metaBtn, metaContentContainer }) {
     closeOnBackdrop: true,
     closeButton: true,
   });
+}
+
+//  MARK: RssHub helpers
+
+/**
+ * A single radar rule describing one feed available on a site.
+ * @typedef {Object} RadarRule
+ * @property {string} title Human-readable feed name.
+ * @property {string} [docs] Link to the RSSHub docs for this route.
+ * @property {string[]} [source] Path patterns such as `/:user/:repo`.
+ * @property {string} [target] RSSHub path template (`/github/issue/:user/:repo`)
+ *   or a function source string `(params, url, document) => '...'`.
+ */
+
+/**
+ * Radar rules keyed by registrable domain, then by subdomain key
+ * (`.` means no subdomain). The `_name` entry holds the site's display name.
+ * @typedef {Record<string, Record<string, RadarRule[] | string>>} RadarRulesByDomain
+ */
+
+/**
+ * A feed discovered for the current page.
+ * @typedef {Object} DiscoveredFeed
+ * @property {string} title Feed title from the matching rule.
+ * @property {string} href Full feed URL to paste into FreshRSS.
+ * @property {string} [docsUrl] Link to the RSSHub docs for this route.
+ */
+
+/**
+ * Downloads the full radar rules JSON from the self-hosted RSSHub instance.
+ * Uses GM_xmlhttpRequest so CORS and mixed-content restrictions do not apply.
+ *
+ * @returns {Promise<RadarRulesByDomain>} Resolves with the parsed rules object.
+ * @throws {Error} Rejects when the request fails, times out, or returns invalid JSON.
+ */
+function fetchRadarRulesFromInstance() {
+  return new Promise((resolve, reject) => {
+    GM_xmlhttpRequest({
+      method: 'GET',
+      url: `${RADAR_RULES_FETCH_BASE_URL}/api/radar/rules`,
+      responseType: 'json',
+      timeout: 20000,
+      onload: response => {
+        if (
+          response.status >= 200 &&
+          response.status < 300 &&
+          response.response
+        ) {
+          resolve(response.response);
+        } else {
+          reject(
+            new Error(
+              `Radar rules request failed with HTTP ${response.status}`,
+            ),
+          );
+        }
+      },
+      onerror: () =>
+        reject(new Error('Radar rules request failed (network error)')),
+      ontimeout: () => reject(new Error('Radar rules request timed out')),
+    });
+  });
+}
+
+/**
+ * Returns radar rules from the local cache when fresh, otherwise downloads
+ * them from the instance and refreshes the cache. Falls back to stale cached
+ * rules if the download fails.
+ *
+ * @returns {Promise<RadarRulesByDomain>} The radar rules, or an empty object if none are available.
+ */
+async function getRadarRules() {
+  const cachedEntry = GM_getValue(RADAR_RULES_CACHE_STORAGE_KEY, null);
+  const cacheIsFresh =
+    cachedEntry &&
+    Date.now() - cachedEntry.fetchedAtMilliseconds <
+      RADAR_RULES_MAX_AGE_MILLISECONDS;
+
+  if (cacheIsFresh) {
+    return cachedEntry.rules;
+  }
+
+  try {
+    const freshRules = await fetchRadarRulesFromInstance();
+    GM_setValue(RADAR_RULES_CACHE_STORAGE_KEY, {
+      fetchedAtMilliseconds: Date.now(),
+      rules: freshRules,
+    });
+    return freshRules;
+  } catch (error) {
+    console.warn('[RSSHub Feed Finder]', error);
+    return cachedEntry ? cachedEntry.rules : {};
+  }
+}
+
+/**
+ * Finds the rules that apply to a hostname. Tries every suffix of the
+ * hostname as the registrable-domain key (longest first), then uses the
+ * remaining labels as the subdomain key (`www` and empty both map to `.`).
+ *
+ * @param {RadarRulesByDomain} radarRules All radar rules.
+ * @param {string} hostname Hostname of the current page, e.g. `www.github.com`.
+ * @returns {RadarRule[]} Matching rules, or an empty array when the site has none.
+ */
+function findRulesForHostname(radarRules, hostname) {
+  const hostnameLabels = hostname.split('.');
+
+  for (
+    let suffixStartIndex = 0;
+    suffixStartIndex < hostnameLabels.length - 1;
+    suffixStartIndex++
+  ) {
+    const candidateDomain = hostnameLabels.slice(suffixStartIndex).join('.');
+    const rulesForDomain = radarRules[candidateDomain];
+    if (!rulesForDomain) continue;
+
+    let subdomainKey = hostnameLabels.slice(0, suffixStartIndex).join('.');
+    if (subdomainKey === '' || subdomainKey === 'www') subdomainKey = '.';
+
+    const rulesForSubdomain = rulesForDomain[subdomainKey];
+    return Array.isArray(rulesForSubdomain) ? rulesForSubdomain : [];
+  }
+
+  return [];
+}
+
+/**
+ * Matches a URL path against a radar `source` pattern and extracts params.
+ * Supports literal segments, `:name`, optional `:name?`, and trailing
+ * wildcards (`*` or `*name`).
+ *
+ * @param {string} sourcePattern Pattern such as `/:user/:repo` or `/r/:subreddit/*`.
+ * @param {string} pathname Path of the current page, e.g. `/DIYgod/RSSHub`.
+ * @returns {Record<string, string> | null} Captured params, or null if the path does not match.
+ */
+function matchSourcePattern(sourcePattern, pathname) {
+  const patternSegments = sourcePattern.split('/').filter(Boolean);
+  const pathSegments = pathname.split('/').filter(Boolean);
+  /** @type {Record<string, string>} */
+  const capturedParams = {};
+
+  for (
+    let segmentIndex = 0;
+    segmentIndex < patternSegments.length;
+    segmentIndex++
+  ) {
+    const patternSegment = patternSegments[segmentIndex];
+
+    if (patternSegment.startsWith('*')) {
+      const wildcardName = patternSegment.slice(1) || 'wildcard';
+      capturedParams[wildcardName] = pathSegments.slice(segmentIndex).join('/');
+      return capturedParams;
+    }
+
+    const isParam = patternSegment.startsWith(':');
+    const isOptional = patternSegment.endsWith('?');
+
+    if (segmentIndex >= pathSegments.length) {
+      if (isParam && isOptional) continue;
+      return null;
+    }
+
+    if (isParam) {
+      const paramName = patternSegment.slice(1).replace(/\?$/, '');
+      try {
+        capturedParams[paramName] = decodeURIComponent(
+          pathSegments[segmentIndex],
+        );
+      } catch {
+        capturedParams[paramName] = pathSegments[segmentIndex];
+      }
+    } else if (pathSegments[segmentIndex] !== patternSegment) {
+      return null;
+    }
+  }
+
+  return pathSegments.length > patternSegments.length ? null : capturedParams;
+}
+
+/**
+ * Builds the RSSHub route path for a rule by filling its `target` template
+ * with captured params, or by evaluating it when it is a function source.
+ *
+ * @param {RadarRule} radarRule The matched rule.
+ * @param {Record<string, string>} capturedParams Params captured from the page path.
+ * @param {string} pageUrl Full URL of the current page.
+ * @returns {string | null} A route path such as `/github/issue/DIYgod/RSSHub`, or null if it cannot be built.
+ */
+function buildTargetPath(radarRule, capturedParams, pageUrl) {
+  const targetDefinition = radarRule.target;
+  if (!targetDefinition) return null;
+
+  if (targetDefinition.trim().startsWith('/')) {
+    const resolvedSegments = [];
+    for (const targetSegment of targetDefinition.split('/').filter(Boolean)) {
+      if (!targetSegment.startsWith(':')) {
+        resolvedSegments.push(targetSegment);
+        continue;
+      }
+      const paramName = targetSegment.slice(1).replace(/\?$/, '');
+      const isOptional = targetSegment.endsWith('?');
+      const paramValue = capturedParams[paramName];
+      if (paramValue !== undefined)
+        resolvedSegments.push(encodeURI(paramValue));
+      else if (!isOptional) return null;
+    }
+    return '/' + resolvedSegments.join('/');
+  }
+
+  try {
+    // Some rules use a function source. This can fail on pages with a strict CSP.
+    const targetFunction = new Function(`return (${targetDefinition});`)();
+    const functionResult = targetFunction(capturedParams, pageUrl, document);
+    return typeof functionResult === 'string' && functionResult
+      ? functionResult
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Finds every RSSHub feed available for a page URL.
+ *
+ * @param {RadarRulesByDomain} radarRules All radar rules.
+ * @param {string} pageUrl Full URL of the page to check.
+ * @returns {DiscoveredFeed[]} Feeds available for the page (possibly empty).
+ */
+function discoverRsshubFeedsForUrl(radarRules, pageUrl) {
+  const parsedPageUrl = new URL(pageUrl);
+  const applicableRules = findRulesForHostname(
+    radarRules,
+    parsedPageUrl.hostname,
+  );
+  /** @type {DiscoveredFeed[]} */
+  const discoveredFeeds = [];
+
+  for (const radarRule of applicableRules) {
+    for (const sourcePattern of radarRule.source ?? []) {
+      const capturedParams = matchSourcePattern(
+        sourcePattern,
+        parsedPageUrl.pathname,
+      );
+      if (!capturedParams) continue;
+
+      const targetPath = buildTargetPath(radarRule, capturedParams, pageUrl);
+      if (targetPath) {
+        discoveredFeeds.push({
+          title: radarRule.title,
+          href: GENERATED_FEED_BASE_URL + targetPath,
+          // docsUrl: radarRule.docs,
+        });
+        break;
+      }
+    }
+  }
+
+  return discoveredFeeds;
+}
+
+/**
+ * Loads the radar rules, discovers feeds for the current page, and updates the panel.
+ *
+ * @returns {Promise<void>} Resolves once the panel has been updated.
+ */
+async function getRsshubFeedsForCurrentPage() {
+  const radarRules = await getRadarRules();
+  const discoveredFeeds = discoverRsshubFeedsForUrl(radarRules, location.href);
+  return discoveredFeeds;
 }
