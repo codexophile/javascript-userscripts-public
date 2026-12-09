@@ -230,7 +230,12 @@ for (const s of [
  */
 function fixUrl(event) {
   const currentUrl = new URL(location.href);
-  const mediaMatch = currentUrl.pathname.match(/^\/(shorts|live)\/([^/]+)/);
+  const arr = [
+    // 'shorts',
+    'live',
+  ];
+  const regex = new RegExp(`^/(${arr.join('|')})/([^/]+)`);
+  const mediaMatch = currentUrl.pathname.match(regex);
 
   if (mediaMatch) {
     event?.stopPropagation();
@@ -294,8 +299,18 @@ waitFor('#guide[opened]').then(() => {
 });
 
 //* @channelName links -> @channelName/videos/
-waitForEach(`[href*='/@'], [href*='/channel/']`, linkToChannelEl => {
-  linkToChannelEl.href += '/videos/';
+const channelIndicatorsArr = ['/@', '/channel/'];
+const selectorStr = channelIndicatorsArr
+  .map(indicator => `[href*='${indicator}']`)
+  .join(', ');
+const regex = new RegExp(
+  `(?:${channelIndicatorsArr.join('|')})(.+?)(?:\/|$)`,
+  'i',
+);
+waitForEach(selectorStr, linkToChannelEl => {
+  const match = linkToChannelEl.href.match(regex);
+  if (!match) return;
+  linkToChannelEl.href = `https://www.youtube.com${match[0]}/videos/`;
 });
 //* playlist items
 waitForEach('a[href*="list="]:has(>yt-collection-thumbnail-view-model)', el => {
