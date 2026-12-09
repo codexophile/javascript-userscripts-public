@@ -4,6 +4,7 @@ const MENU_BTN_SELECTOR =
   '.ytLockupViewModelMetadata :is(ytd-menu-renderer button, button-view-model button, yt-icon-button button)';
 const API_KEY = getYoutubeAPI();
 const thumbElSelectorsArr = [
+  'ytm-shorts-lockup-view-model-v2',
   'ytd-video-renderer',
   'ytd-compact-video-renderer',
   'ytd-rich-item-renderer',
