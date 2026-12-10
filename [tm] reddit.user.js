@@ -743,7 +743,7 @@
         border-radius: 5px;
         border-left: 3px solid ${isArchivedData ? '#4a90e2' : '#ff4500'};
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: balance;
         gap: 10px;
       `,
       );

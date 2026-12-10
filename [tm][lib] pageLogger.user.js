@@ -84,7 +84,7 @@
                     border-bottom: 1px solid #444;
                     padding: 2px 0;
                     word-wrap: break-word;
-                    white-space: pre-wrap; /* Preserve whitespace and wrap */
+                    white-space: pre-balance; /* Preserve whitespace and wrap */
                 }
                  #${this.config.containerId} .page-logger-message:last-child {
                     border-bottom: none;

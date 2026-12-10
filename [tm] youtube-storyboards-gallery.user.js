@@ -16,7 +16,7 @@ const galleryPopoverEl = collapsible.addPopup('gallery-popover');
 //       &, .container {
 //         display: flex;
 //         flex-direction: column;
-//         flex-wrap: nowrap;
+//         flex-wrap: nobalance;
 //         padding: 10px;
 
 //         .container {
@@ -25,7 +25,7 @@ const galleryPopoverEl = collapsible.addPopup('gallery-popover');
 //           width: 1000px;
 //           /* height: 1000px; */
 //           flex-direction: row;
-//           flex-wrap: wrap;
+//           flex-wrap: balance;
 
 //           & > * {
 //             padding: 5px;
@@ -417,7 +417,7 @@ function createFailedGalleryItem(videoItem, error, targetElement) {
 
   const reason = generateElements('<div></div>', galleryItemEl);
   reason.textContent = `Reason: ${getErrorMessage(error)}`;
-  style(reason, 'color: #7a271a; white-space: pre-wrap;');
+  style(reason, 'color: #7a271a; white-space: pre-balance;');
 
   targetElement.append(galleryItemEl);
   return galleryItemEl;

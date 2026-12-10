@@ -26,7 +26,7 @@
         imageContEl,
         `
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       max-width: 1000px;`,
       );
       imageContEl.append(...thumbImgEls);

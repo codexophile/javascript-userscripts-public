@@ -1,6 +1,10 @@
 'use strict';
 
-const titleEl = document.querySelector(`title`);
+const titleEl = document.querySelector(`head title`);
+if (!titleEl) {
+  console.log('No title element found in', document, '. Exiting script.');
+  return;
+}
 
 const LENGTH_VAL = '10px';
 const BTN_LENGTH_VAL = '30px';
@@ -343,7 +347,7 @@ GmAddStyle(/* css */ `
 
         .browser-popover__actions {
           display: flex;
-          flex-wrap: wrap;
+          flex-wrap: balance;
           gap: 5px;
         }
 

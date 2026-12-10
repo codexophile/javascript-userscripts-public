@@ -600,7 +600,7 @@
       .yt-ts-meta { font-size: ${BASE_FONT_SIZE}px; color: var(--yt-ts-secondary-text); margin-top: 1px; }
       .yt-ts-badge {
         margin-left: auto; background: #542a29; color: #ffb4ae; font-size: ${BASE_FONT_SIZE}px;
-        font-weight: 600; padding: 3px 9px; border: 1px solid #8d3a37; border-radius: 12px; white-space: nowrap;
+        font-weight: 600; padding: 3px 9px; border: 1px solid #8d3a37; border-radius: 12px; white-space: nobalance;
       }
       .yt-ts-text {
         font-size: ${FONT_SIZE_L2}px; line-height: 1.45; margin: 10px 0 8px; color: #e4e4e4;
@@ -621,7 +621,7 @@
       .yt-ts-reply-avatar { width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; }
       .yt-ts-reply-content { min-width: 0; }
       .yt-ts-reply-meta { color: var(--yt-ts-secondary-text); font-size: ${BASE_FONT_SIZE}px; }
-      .yt-ts-reply-text { color: #ddd; font-size: ${BASE_FONT_SIZE}px; line-height: 1.35; margin-top: 2px; white-space: pre-wrap; }
+      .yt-ts-reply-text { color: #ddd; font-size: ${BASE_FONT_SIZE}px; line-height: 1.35; margin-top: 2px; white-space: pre-balance; }
       .yt-ts-close {
         width: 32px;
         height: 32px;

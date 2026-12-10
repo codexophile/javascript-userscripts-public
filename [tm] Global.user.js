@@ -106,7 +106,7 @@ GmAddStyle(`
       font-size: 12px;
       color: #a0a0a0;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       gap: 4px; 
       max-width: 500px;
       & > * {
@@ -176,7 +176,7 @@ style(
   toolsPopoverEl,
   `
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: balance;
   gap: 4px;
 `,
 );

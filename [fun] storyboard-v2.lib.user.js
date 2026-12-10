@@ -281,7 +281,7 @@ const STORYBOARD_CSS = `
 
 .sb-grid {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: balance;
   justify-content: space-around;
   gap: 2px;
   padding: 2px

@@ -339,7 +339,7 @@
           font-size: 12px;
           overflow: hidden;
           text-overflow: ellipsis;
-          white-space: nowrap;
+          white-space: nobalance;
         `;
         promptText.textContent = prompt;
         promptText.title = prompt;

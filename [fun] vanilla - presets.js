@@ -151,7 +151,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
 
     .selectables-items-container {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       justify-content: space-around;
       gap: 5px;
 
@@ -163,7 +163,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
     .collapsible-popover-inner {
       display: flex;
       flex-direction: column;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       gap: 4px;
       padding: 1rem;
     }
@@ -209,7 +209,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       background-color: ${contentBgColor};
       display: flex;
       flex-direction: row;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       align-content: flex-start;
       padding: 3px;
       box-sizing: border-box;
@@ -281,7 +281,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
       z-index: 1001;
       overflow: auto;
-      text-wrap: nowrap;
+      text-wrap: nobalance;
       color: ${textColor};
     }
 

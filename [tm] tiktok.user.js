@@ -96,7 +96,7 @@ GmAddStyle(`
 
       display: flex;
       flex-direction: raw;
-      flex-wrap: wrap;
+      flex-wrap: balance;
 
       & > div {
         width: 300px !important;

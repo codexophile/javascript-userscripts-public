@@ -513,7 +513,7 @@
         left: 930px;
         z-index: 2147483647;
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: balance;
         gap: 6px;
         max-width: 470px;
         padding: 8px;
@@ -558,7 +558,7 @@
       }
 
       .trakt-toolbar-label {
-        white-space: nowrap;
+        white-space: nobalance;
       }
     `;
 

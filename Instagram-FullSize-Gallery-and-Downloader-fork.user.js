@@ -2253,16 +2253,13 @@
       groups.sort((a, b) => {
         if (sort === 'newest' || sort === 'oldest')
           return (
-            (sort === 'oldest' ? -1 : 1) * compareAge(a, b) ||
-            a.order - b.order
+            (sort === 'oldest' ? -1 : 1) * compareAge(a, b) || a.order - b.order
           );
         if (sort === 'largest' || sort === 'smallest') {
           const aa = area(a),
             bb = area(b);
           if (!aa || !bb) return aa ? -1 : bb ? 1 : a.order - b.order;
-          return (
-            (sort === 'smallest' ? aa - bb : bb - aa) || a.order - b.order
-          );
+          return (sort === 'smallest' ? aa - bb : bb - aa) || a.order - b.order;
         }
         const ar = native.profileOrder.get(postKey(a.media)),
           br = native.profileOrder.get(postKey(b.media));
@@ -2290,7 +2287,8 @@
       const container = group.container;
       for (const entry of group.entries) {
         entry.card.dataset.index = String(index);
-        if (entry.card.parentNode !== container) container.appendChild(entry.card);
+        if (entry.card.parentNode !== container)
+          container.appendChild(entry.card);
         index += 1;
       }
       if (!container.parentNode) ui.gallery.appendChild(container);
@@ -3880,7 +3878,7 @@ button:disabled {
 
 .card-actions {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       gap: 6px;
       opacity: 0;
       transition: opacity .15s
@@ -4166,7 +4164,7 @@ button:disabled {
 
 .viewer-actions {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       justify-content: flex-end;
       gap: 8px
 }

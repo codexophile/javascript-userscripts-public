@@ -91,7 +91,7 @@
           imgContainerEl,
           `
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       width: 500px;`,
         );
 

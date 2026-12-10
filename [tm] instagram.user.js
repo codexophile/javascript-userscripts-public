@@ -110,7 +110,7 @@ restartOnUnmute('button[aria-label="Volume"]');
   // const styleEl = GmAddStyle(`
   //   div:has(>div>div>:is(${igPostTypesSelector})) {
   //     flex-direction: row !important;
-  //     flex-wrap: wrap;
+  //     flex-wrap: balance;
   //     justify-content: space-around;
   //     & > div {
   //       display: contents;
@@ -202,7 +202,7 @@ waitForEach(`li [alt*="'s profile picture"]`, locatorEl => {
       newContainerEl,
       `
       display:        flex;
-      flex-wrap:   wrap;
+      flex-wrap:   balance;
     `,
     );
     grandParentEl.before(newContainerEl);

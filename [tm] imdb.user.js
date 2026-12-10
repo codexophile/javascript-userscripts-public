@@ -96,7 +96,7 @@ async function imdbMain() {
       const targetParentEl = document.querySelectorAll(
         '[data-testid="hero-parent"] > div > div:first-child',
       )[2];
-      style(targetParentEl, `flex-wrap: wrap; width: stretch;`);
+      style(targetParentEl, `flex-wrap: balance; width: stretch;`);
 
       const contEl = generateElements(
         `<div id="reviews-brought-up"></div>`,
@@ -107,7 +107,7 @@ async function imdbMain() {
         `
       display: flex;
       flex-direction: column;
-      flex-wrap: wrap;
+      flex-wrap: balance;
       max-height: 500px;
       max-width: 500px;
       margin: 20px;

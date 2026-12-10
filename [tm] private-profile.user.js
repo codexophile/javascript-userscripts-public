@@ -44,11 +44,28 @@ window.addEventListener('focus', () => {
 
 //* Tab mute
 
-GM_audio.setMute({ isMuted: true }, function (err) {
+waitForEach('video, audio', mediaEl => {
+  mediaEl.addEventListener('volumechange', event => {
+    console.log(event);
+    if (mediaEl.volume < 0.07) {
+      GM_audio.setMute({ isMuted: false }, displaySetMuteError);
+      return;
+    }
+    GM_audio.setMute({ isMuted: true }, displaySetMuteError);
+  });
+});
+
+function displaySetMuteError(err) {
   if (!err) return;
   alert('Failed to mute tab audio. See console for details.');
   console.error('[Tab Audio Toggle] setMute failed:', err);
-});
+}
+
+// GM_audio.setMute({ isMuted: true }, function (err) {
+//   if (!err) return;
+//   alert('Failed to mute tab audio. See console for details.');
+//   console.error('[Tab Audio Toggle] setMute failed:', err);
+// });
 
 //  MARK: Tab title
 const string = '[Browser:Private-profile]';

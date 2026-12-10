@@ -109,7 +109,7 @@
       width: 150px;
     }
     .item-grid {
-      flex-wrap: wrap;
+      flex-wrap: balance;
       display  : flex;
     }
     .title.line-clamp-2 {
