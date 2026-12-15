@@ -2,8 +2,8 @@
 console.log('imdb userscript');
 //* Helpers
 function getImdbTitleId(url) {
-  const matches = url.match(/\/(tt.+?)(\/|$)/);
-  return matches ? matches[1] : null;
+  const urlObj = new URL(url);
+  return urlObj.pathname.split('/')[2];
 }
 function sanitizeLink(originalUrl) {
   try {
