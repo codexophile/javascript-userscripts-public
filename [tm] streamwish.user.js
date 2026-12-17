@@ -14,28 +14,7 @@
   }
 
   (async function () {
-    'use strict';
-    console.log('streamwi');
-
-    // GmAddStyle(`
-    //   body {
-    //     /* flex-direction: column; */
-    //     overflow: auto;
-
-    //     #media-player {
-    //       height: 70vh !important;
-    //       &, & * {
-    //         overflow: auto !important;
-    //         position: relative !important;
-    //       }
-    //     }
-
-    //     div:has(>#media-player) {
-    //       position: relative;
-    //       overflow: auto !important;
-    //     }
-    //   }
-    // `);
+    ('use strict');
 
     const mediaPlayerElQuery = `#media-player, #vplayer`;
 
@@ -48,9 +27,8 @@
       }
     `);
 
-    const videoEl = document.querySelector(`video[src]`);
+    const videoEl = await waitFor(`video`);
     videoEl.volume = 0.01;
-    // playerEl.style.height = '70vh';
 
     const mediaPlayerEl = await waitFor(mediaPlayerElQuery);
     const storyboardParent = generateElements(
@@ -60,7 +38,11 @@
 
     const videoId = location.pathname.split('/').pop();
     const storyboardHost = await getStoryboardHost();
+
+    // const storyboardUrl = `https://65s.io/img/4ouuqugv/29vdr/sprite.jpg`;
+    // https://65s.io/img/4ouuqugv/29vdr/sprite.jpg
     const storyboardUrl = `https://${storyboardHost}/${videoId}0000.jpg`;
+    //  const storyboardUrl = getStoryboardUrl();
     console.log(storyboardUrl);
 
     await storyboardV2({
@@ -75,23 +57,29 @@
   })();
 })();
 
-async function getStoryboardHost() {
+function getStoryboardUrl() {
+  const posterEl = document.querySelector(`#player-button-container`);
   const previewEl = document.querySelector(`.jw-preview.jw-reset`);
-  const previewImgUrl =
-    previewEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
+  const previewImgUrl = (
+    previewEl.style.backgroundImage || posterEl.style.backgroundImage
+  )
+    .match(/['"](.*)['"]/)[1]
+    .replace('/poster.jpg', '/sprite.jpg');
+  return previewImgUrl;
+}
+
+async function getStoryboardHost() {
+  const query = [
+    `#player-button-container`,
+    `.jw-preview.jw-reset`,
+    `.jw-time-thumb`,
+  ]
+    .map(selector => `${selector}[style*="background-image"]`)
+    .join(', ');
+  console.log('Waiting for an element containing storyboard images...', query);
+  const foundEl = await waitFor(query);
+  const previewImgUrl = foundEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
+  console.log(previewImgUrl);
   const urlObj = new URL(previewImgUrl);
   return urlObj.hostname;
-  const storyboardUrl = previewImgUrl
-    .replace(/\/thumbs\//, '/storyboards/')
-    .replace(/\/thumbs\//, '/storyboards/');
-  return storyboardUrl;
-  console.log('before');
-  let thumbEl;
-  try {
-    thumbEl = await waitFor('.jw-time-thumb[style*="background-image"]');
-  } catch (error) {
-    console.log(error.message);
-  }
-  console.log('after', thumbEl);
-  const storybo_ardUrl = thumbEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
 }
