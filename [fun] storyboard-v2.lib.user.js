@@ -3,8 +3,8 @@
 /**
  * @file Storyboard helper for userscripts.
  *
- * Turns video storyboard data (sprite sheets or WebVTT `#xywh` cues) into a
- * clickable grid of thumbnail tiles that seek a `<video>` element.
+ * Turns video storyboard data (sprite sheets or WebVTT cues with optional
+ * `#xywh` crops) into a clickable grid of thumbnail tiles that seek a `<video>` element.
  *
  * Usage (userscript metadata for the consuming script):
  *
@@ -43,8 +43,9 @@
  *   what they can immediately and wait for the video only when needed.
  * @property {readonly string[]} [imageUrls] Sprite-sheet URLs (relative URLs are
  *   resolved against `baseUrl`). Ignored when `webvtt` is given.
- * @property {string | null} [webvtt] WebVTT storyboard text. Each cue payload must
- *   look like `sheet.jpg#xywh=x,y,w,h`. Takes precedence over `imageUrls`.
+ * @property {string | null} [webvtt] WebVTT storyboard text. Cue payloads may
+ *   look like `sheet.jpg#xywh=x,y,w,h` or `image.jpg`; without `#xywh`, the
+ *   entire image is used. Takes precedence over `imageUrls`.
  * @property {string | null} [baseUrl] Base for relative image URLs. Ideally the
  *   URL the WebVTT file was fetched from. Defaults to `document.baseURI`.
  * @property {number | null} [columns] Columns per sprite sheet (inferred when possible).
@@ -100,11 +101,11 @@
  * @typedef {object} WebvttCue
  * @property {number} startTime Cue start in seconds.
  * @property {number} endTime Cue end in seconds (informational).
- * @property {string} imageUrl Absolute sprite-sheet URL without the fragment.
+ * @property {string} imageUrl Absolute image URL, with a `#xywh` crop fragment removed when present.
  * @property {number} x Crop left edge in image pixels.
  * @property {number} y Crop top edge in image pixels.
- * @property {number} width Crop width in image pixels.
- * @property {number} height Crop height in image pixels.
+ * @property {number | null} width Crop width in image pixels, or `null` to use the full image width.
+ * @property {number | null} height Crop height in image pixels, or `null` to use the full image height.
  */
 
 /**
@@ -534,16 +535,25 @@ function _sbParseTimestamp(text) {
 }
 
 /**
- * Parses WebVTT storyboard cues of the form
- * `00:00:00.000 --> 00:00:05.000` followed by `sheet.jpg#xywh=x,y,w,h`.
+ * Parses WebVTT storyboard cues followed by an image URL, optionally with a
+ * `#xywh=x,y,width,height` crop fragment. URLs without that fragment use the
+ * full image; its intrinsic dimensions are applied after the image is loaded.
  *
  * Tolerates a BOM, CRLF line endings, cue identifiers and cue settings.
- * Malformed cues and cues without a pixel `xywh` fragment are skipped.
+ * Malformed cues and cues with an invalid `xywh` fragment are skipped.
  *
  * @param {string} text Raw WebVTT content.
  * @param {string} [baseUrl] Base for relative image URLs. Defaults to `document.baseURI`.
  * @returns {WebvttCue[]} Parsed cues in source order.
  * @throws {Error} `No valid WebVTT storyboard cues found.` when nothing usable remains.
+ * @example
+ * ```js
+ * const cues = parseWebvtt(
+ *   'WEBVTT\n\n00:00:00.000 --> 00:00:10.000\nimage.jpg',
+ *   'https://example.com/storyboard.vtt',
+ * );
+ * // Its crop uses the image's intrinsic dimensions when rendered.
+ * ```
  */
 function parseWebvtt(text, baseUrl = document.baseURI) {
   const lines = String(text)
@@ -560,27 +570,31 @@ function parseWebvtt(text, baseUrl = document.baseURI) {
     const endTime = _sbParseTimestamp(timing[2]);
     const payload = lines[i + 1].trim();
     const hash = payload.indexOf('#');
-    if (startTime === null || endTime === null || hash < 1) continue;
+    if (startTime === null || endTime === null) continue;
 
-    const xywh = new URLSearchParams(payload.slice(hash + 1)).get('xywh');
-    const [x, y, width, height] = (xywh ?? '')
-      .replace(/^pixel:/, '')
-      .split(',')
-      .map(Number);
+    const fragment = hash < 0 ? '' : payload.slice(hash + 1);
+    const fragmentParams = new URLSearchParams(fragment);
+    const xywh = fragmentParams.get('xywh');
+    const hasXywh = xywh !== null;
+    const [x, y, width, height] =
+      xywh === null
+        ? [0, 0, null, null]
+        : xywh.replace(/^pixel:/, '').split(',').map(Number);
     if (
-      ![x, y, width, height].every(Number.isFinite) ||
-      x < 0 ||
-      y < 0 ||
-      width <= 0 ||
-      height <= 0
+      xywh !== null &&
+      (![x, y, width, height].every(Number.isFinite) ||
+        x < 0 ||
+        y < 0 ||
+        width <= 0 ||
+        height <= 0)
     )
       continue;
-
     try {
       cues.push({
         startTime,
         endTime,
-        imageUrl: new URL(payload.slice(0, hash), baseUrl).href,
+        imageUrl: new URL(hasXywh ? payload.slice(0, hash) : payload, baseUrl)
+          .href,
         x,
         y,
         width,
@@ -1170,16 +1184,21 @@ async function storyboardV2(options) {
 
     if (webvtt) {
       jobs = parseWebvtt(webvtt, base).map((cue, index) => {
-        /** @type {StoryboardCrop} */
-        const crop = {
-          index,
-          time: cue.startTime,
-          sx: cue.x,
-          sy: cue.y,
-          sw: cue.width,
-          sh: cue.height,
+        const fallback = { index, time: cue.startTime };
+        return {
+          url: cue.imageUrl,
+          fallback,
+          crops: image => [
+            {
+              index,
+              time: cue.startTime,
+              sx: cue.x,
+              sy: cue.y,
+              sw: cue.width ?? image.width,
+              sh: cue.height ?? image.height,
+            },
+          ],
         };
-        return { url: cue.imageUrl, fallback: crop, crops: () => [crop] };
       });
     } else {
       const urls = imageUrls.map(u => new URL(u, base).href);
