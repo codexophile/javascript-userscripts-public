@@ -46,7 +46,6 @@ window.addEventListener('focus', () => {
 
 waitForEach('video, audio', mediaEl => {
   mediaEl.addEventListener('volumechange', event => {
-    console.log(event);
     if (mediaEl.volume < 0.07) {
       GM_audio.setMute({ isMuted: false }, displaySetMuteError);
       return;
