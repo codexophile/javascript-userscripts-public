@@ -1,6 +1,5 @@
 'use strict';
 
-console.log('asdfajsḍlfkasḍfklj');
 if (
   !document.title.includes('VOE | Content Delivery Network (CDN) & Video Cloud')
 ) {
