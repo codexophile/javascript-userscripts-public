@@ -209,7 +209,7 @@ async function Collapsible(togglerText = 'Toggle', options = {}) {
       background-color: ${contentBgColor};
       display: flex;
       flex-direction: row;
-      flex-wrap: balance;
+      flex-wrap: wrap;
       align-content: flex-start;
       padding: 3px;
       box-sizing: border-box;
