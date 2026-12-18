@@ -579,7 +579,10 @@ function parseWebvtt(text, baseUrl = document.baseURI) {
     const [x, y, width, height] =
       xywh === null
         ? [0, 0, null, null]
-        : xywh.replace(/^pixel:/, '').split(',').map(Number);
+        : xywh
+            .replace(/^pixel:/, '')
+            .split(',')
+            .map(Number);
     if (
       xywh !== null &&
       (![x, y, width, height].every(Number.isFinite) ||
@@ -1532,6 +1535,7 @@ async function storyboardV2(options) {
       if (!video) {
         video = await resolveVideo();
       }
+      if (!video) return;
       video.addEventListener('loadedmetadata', refreshLabels, { signal });
       video.addEventListener('durationchange', refreshLabels, { signal });
       video.addEventListener('loadedmetadata', updatePlaybackState, { signal });
