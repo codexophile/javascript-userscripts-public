@@ -37,13 +37,18 @@
     );
 
     const videoId = location.pathname.split('/').pop();
-    const storyboardHost = await getStoryboardHost();
+    const { sbHost, sbUrlCandidate } = await getStoryboardHost();
 
     // const storyboardUrl = `https://65s.io/img/4ouuqugv/29vdr/sprite.jpg`;
     // https://65s.io/img/4ouuqugv/29vdr/sprite.jpg
-    const storyboardUrl = `https://${storyboardHost}/${videoId}0000.jpg`;
+    const sbUrlCandidate2 = `https://${sbHost}/${videoId}0000.jpg`;
+    // https://38x.io/img/ke43lago/enx4a/sprite.jpg
+    // https://38x.io/8rji0000.jpg
+    console.log({ sbUrlCandidate, sbUrlCandidate2 });
+    const result = await checkImageUrls([sbUrlCandidate2, sbUrlCandidate]);
+
     //  const storyboardUrl = getStoryboardUrl();
-    console.log(storyboardUrl);
+    console.log(result, result[0]);
 
     await storyboardV2({
       parent: storyboardParent,
@@ -51,7 +56,7 @@
       rows: 10,
       video: videoEl,
       totalSlots: 100,
-      imageUrls: [storyboardUrl],
+      imageUrls: [sbUrlCandidate2],
       controls: { enabled: true },
     });
   })();
@@ -79,7 +84,8 @@ async function getStoryboardHost() {
   console.log('Waiting for an element containing storyboard images...', query);
   const foundEl = await waitFor(query);
   const previewImgUrl = foundEl.style.backgroundImage.match(/['"](.*)['"]/)[1];
-  console.log(previewImgUrl);
   const urlObj = new URL(previewImgUrl);
-  return urlObj.hostname;
+  const obj = { sbHost: urlObj.hostname, sbUrlCandidate: previewImgUrl };
+  console.log(obj);
+  return obj;
 }
