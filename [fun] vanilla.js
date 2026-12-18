@@ -1326,7 +1326,10 @@ const CentralObserverManager = (function createCentralObserverManager() {
       }
       if (sub.attributes) {
         needAttrs = true;
-        if (Array.isArray(sub.attributeFilter) && sub.attributeFilter.length > 0) {
+        if (
+          Array.isArray(sub.attributeFilter) &&
+          sub.attributeFilter.length > 0
+        ) {
           for (const attr of sub.attributeFilter) {
             attrFilterSet.add(attr);
           }
@@ -1405,7 +1408,10 @@ const CentralObserverManager = (function createCentralObserverManager() {
     try {
       sub.callback(el);
     } catch (err) {
-      console.error(`[CentralObserverManager] Callback error for "${sub.selector}":`, err);
+      console.error(
+        `[CentralObserverManager] Callback error for "${sub.selector}":`,
+        err,
+      );
     }
   }
 
@@ -1448,9 +1454,10 @@ const CentralObserverManager = (function createCentralObserverManager() {
         // Text can be added/changed via childList (e.g., `el.textContent = 'foo'`
         // inserts a Text node, or a child <span> with text is appended/removed).
         if (hasTextSubs && m.target.isConnected) {
-          const targetEl = m.target.nodeType === 1
-            ? /** @type {Element} */ (m.target)
-            : m.target.parentElement;
+          const targetEl =
+            m.target.nodeType === 1
+              ? /** @type {Element} */ (m.target)
+              : m.target.parentElement;
           if (targetEl) textCheckTargets.add(targetEl);
         }
       } else if (m.type === 'characterData' && hasTextSubs) {
@@ -1552,11 +1559,20 @@ const CentralObserverManager = (function createCentralObserverManager() {
             if (!sub.active) break;
           }
 
-          // Covers selectors like `.loaded .btn` when `.loaded` is added to an existing parent
+          // Covers selectors like `.loaded .btn` and `:has(...)` when an
+          // attribute changes on an ancestor or descendant.
           const descendants = target.querySelectorAll(sub.selector);
           for (let j = 0; j < descendants.length; j++) {
             if (!sub.active) break;
             tryInvoke(sub, descendants[j]);
+          }
+
+          let ancestor = target.parentElement;
+          while (sub.active && ancestor) {
+            if (ancestor.matches(sub.selector)) {
+              tryInvoke(sub, ancestor);
+            }
+            ancestor = ancestor.parentElement;
           }
         }
       }
@@ -1591,7 +1607,9 @@ const CentralObserverManager = (function createCentralObserverManager() {
       throw new TypeError('Selector must be a non-empty string.');
     }
     if (!parentEl || typeof parentEl.querySelectorAll !== 'function') {
-      throw new TypeError('parentEl must be a Document, Element, or DocumentFragment.');
+      throw new TypeError(
+        'parentEl must be a Document, Element, or DocumentFragment.',
+      );
     }
     if (signal?.aborted) {
       return () => {};
@@ -1674,15 +1692,25 @@ function waitForEach(selector, callback, options = {}) {
 /**
  * Waits for an element matching a selector and optional text within a scope.
  * When text is specified, the wait also detects text added after the element
- * itself has been inserted.
+ * itself has been inserted. Attribute changes are observed so selectors that
+ * depend on attributes can match after an element has been inserted.
  *
  * @param {string} selector
  * @param {string | RegExp | ((text: string, el: Element) => boolean) | null} [textToMatch=null]
  * @param {Document | Element | DocumentFragment} [parentEl=document]
  * @param {number} [timeOut=0] Timeout in ms (0 or omitted = wait indefinitely)
  * @returns {Promise<Element>}
+ * @example
+ * ```js
+ * const button = await waitFor('.chapter-title[title="View chapter"]');
+ * ```
  */
-function waitFor(selector, textToMatch = null, parentEl = document, timeOut = 0) {
+function waitFor(
+  selector,
+  textToMatch = null,
+  parentEl = document,
+  timeOut = 0,
+) {
   return new Promise((resolve, reject) => {
     let timerId = null;
     let unsubscribe = null;
@@ -1698,10 +1726,16 @@ function waitFor(selector, textToMatch = null, parentEl = document, timeOut = 0)
       }
     };
 
-    if (typeof timeOut === 'number' && timeOut > 0 && Number.isFinite(timeOut)) {
+    if (
+      typeof timeOut === 'number' &&
+      timeOut > 0 &&
+      Number.isFinite(timeOut)
+    ) {
       timerId = setTimeout(() => {
         cleanup();
-        const err = new Error(`waitFor timed out after ${timeOut}ms for selector "${selector}"`);
+        const err = new Error(
+          `waitFor timed out after ${timeOut}ms for selector "${selector}"`,
+        );
         err.name = 'TimeoutError';
         reject(err);
       }, timeOut);
@@ -1710,15 +1744,16 @@ function waitFor(selector, textToMatch = null, parentEl = document, timeOut = 0)
     try {
       unsubscribe = CentralObserverManager.subscribe(
         selector,
-        (el) => {
+        el => {
           cleanup();
           resolve(el);
         },
         {
           parentEl,
           textToMatch,
+          attributes: true,
           once: true,
-        }
+        },
       );
     } catch (err) {
       cleanup();
@@ -2791,6 +2826,98 @@ function getVideoInfo(url, options = {}) {
 // MARK: Rest
 
 /**
+ * The outcome of checking a single image URL.
+ *
+ * @typedef {object} ImageCheckResult
+ * @property {string} imageUrl - The URL that was checked.
+ * @property {boolean} isWorking - `true` if the browser loaded and decoded the image.
+ * @property {"loaded" | "error" | "timeout"} status - Why the check finished.
+ */
+
+/**
+ * Checks whether one URL loads as an image.
+ *
+ * Uses an `Image` element instead of `fetch`, so cross-origin images can be
+ * checked without the server sending CORS headers. Browser only.
+ *
+ * @param {string} imageUrl - Absolute or relative URL of the image.
+ * @param {number} [timeoutMilliseconds=10000] - How long to wait before giving up.
+ * @returns {Promise<ImageCheckResult>} Always resolves; it never rejects.
+ *
+ * @example
+ * const result = await checkImageUrl("https://example.com/photo.jpg");
+ * console.log(result.isWorking);
+ */
+ function checkImageUrl(imageUrl, timeoutMilliseconds = 10000) {
+  return new Promise((resolve) => {
+    const imageElement = new Image();
+
+    /**
+     * Cleans up the timer and listeners, then resolves the promise.
+     *
+     * @param {ImageCheckResult["status"]} status - Why the check finished.
+     * @returns {void}
+     */
+    const finishCheck = (status) => {
+      clearTimeout(timeoutHandle);
+      imageElement.onload = null;
+      imageElement.onerror = null;
+      resolve({ imageUrl, status, isWorking: status === "loaded" });
+    };
+
+    const timeoutHandle = setTimeout(() => {
+      finishCheck("timeout");
+      imageElement.src = ""; // Cancels the pending download.
+    }, timeoutMilliseconds);
+
+    imageElement.onload = () => finishCheck("loaded");
+    imageElement.onerror = () => finishCheck("error");
+    imageElement.src = imageUrl;
+  });
+}
+
+/**
+ * Checks many image URLs, running a limited number at a time.
+ *
+ * @param {string[]} imageUrls - The URLs to check.
+ * @param {object} [options] - Optional settings.
+ * @param {number} [options.maximumConcurrentChecks=6] - Most URLs loading at once (at least 1).
+ * @param {number} [options.timeoutMilliseconds=10000] - Timeout for each URL.
+ * @returns {Promise<ImageCheckResult[]>} Results in the same order as `imageUrls`.
+ *
+ * @example
+ * const results = await checkImageUrls(urls, { maximumConcurrentChecks: 4 });
+ * const brokenUrls = results.filter((result) => !result.isWorking);
+ */
+ async function checkImageUrls(
+  imageUrls,
+  { maximumConcurrentChecks = 6, timeoutMilliseconds = 10000 } = {},
+) {
+  const results = new Array(imageUrls.length);
+  let nextUrlIndex = 0;
+
+  /**
+   * Takes URLs from the shared queue until none are left.
+   *
+   * @returns {Promise<void>}
+   */
+  const runWorker = async () => {
+    while (nextUrlIndex < imageUrls.length) {
+      const currentUrlIndex = nextUrlIndex++;
+      results[currentUrlIndex] = await checkImageUrl(
+        imageUrls[currentUrlIndex],
+        timeoutMilliseconds,
+      );
+    }
+  };
+
+  const workerCount = Math.min(Math.max(1, maximumConcurrentChecks), imageUrls.length);
+  await Promise.all(Array.from({ length: workerCount }, runWorker));
+
+  return results;
+}
+
+/**
  * Makes an element scroll faster by multiplying the wheel delta.
  *
  * Normalizes the wheel delta to pixels, multiplies it, and scrolls the element
@@ -3386,7 +3513,8 @@ function addFaviconToLink(linkEl, faviconUrl = null, position = 'before') {
     width: 16px;
     height: 16px;
     object-fit: contain;
-    margin: 0 3px;
+    margin: 0 6px;
+    display: inline-block;
   `;
   if (position === 'before') {
     linkEl.prepend(faviconImgEl);
