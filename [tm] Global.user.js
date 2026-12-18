@@ -791,10 +791,9 @@ async function reloadRss() {
   if (locationHost === 'x.com') {
   }
 
-  console.log('before');
   const rsshubFeeds = await getRsshubFeedsForCurrentPage();
   rssLinks.push(...rsshubFeeds);
-  console.log(rssLinks);
+//   console.log(rssLinks);
 
   rssBtnEl.replaceChildren();
   let hasRss = rssLinks.length > 0;
