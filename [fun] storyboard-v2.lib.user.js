@@ -195,11 +195,10 @@ const STORYBOARD_LOAD_TIMEOUT_MS = 30000;
 
 /**
  * Keys used with `GM_getValue` / `GM_setValue` to persist UI state.
- * @type {Readonly<{panelOpen: string, gridHidden: string}>}
+ * @type {Readonly<{panelOpen: string}>}
  */
 const STORYBOARD_STORAGE_KEYS = Object.freeze({
   panelOpen: 'storyboard.panelOpen',
-  gridHidden: 'storyboard.gridHidden',
 });
 
 let _sbInfoPopoverSequence = 0;
@@ -942,7 +941,7 @@ function _sbCreateErrorTile(slot) {
 }
 
 /**
- * Builds the collapsible control panel. UI state is persisted via GM storage.
+ * Builds the collapsible control panel. Its open state is persisted via GM storage.
  *
  * @param {object} config Panel configuration.
  * @param {(() => void) | null} config.onLocate Locate handler, or `null` to omit the button.
@@ -1553,9 +1552,7 @@ async function storyboardV2(options) {
       syncAspectRatio();
     };
 
-    let gridHidden = Boolean(
-      _sbGM.getValue(STORYBOARD_STORAGE_KEYS.gridHidden, false),
-    );
+    let gridHidden = false;
     grid.hidden = gridHidden;
 
     /** @type {StoryboardPanel | null} */
@@ -1570,7 +1567,6 @@ async function storyboardV2(options) {
       gridHidden = hidden;
       grid.hidden = hidden;
       panel?.setGridHidden(hidden);
-      _sbGM.setValue(STORYBOARD_STORAGE_KEYS.gridHidden, hidden);
     };
 
     /**
