@@ -1,29 +1,15 @@
 'use strict';
 console.log('imdb userscript');
+
 //* Helpers
 function getImdbTitleId(url) {
   const urlObj = new URL(url);
   return urlObj.pathname.split('/')[2];
 }
 function sanitizeLink(originalUrl) {
-  try {
-    const newUrl = new URL(originalUrl, location.href);
-    let updated = false;
-
-    [...newUrl.searchParams.keys()].forEach(paramName => {
-      if (paramName === 'ref' || paramName.startsWith('ref_')) {
-        newUrl.searchParams.delete(paramName);
-        updated = true;
-      }
-    });
-
-    if (updated) {
-      return newUrl.toString();
-    }
-    return originalUrl;
-  } catch (error) {
-    console.warn('Failed to sanitize IMDb link:', originalUrl, error);
-  }
+  const urlObj = new URL(originalUrl);
+  urlObj.search = '';
+  return urlObj.toString();
 }
 async function addExternalLinks(
   imdbUrl,
@@ -74,6 +60,13 @@ if (location.host === 'www.imdb.com') {
 }
 
 async function imdbMain() {
+  //* location.href/link fixes
+  history.pushState({ state: 1 }, 'new state', sanitizeLink(location.href));
+  waitForEach('a[href*="ref"]', linkEl => {
+    const newUrl = sanitizeLink(linkEl.href);
+    linkEl.href = newUrl ? newUrl : linkEl.href;
+  });
+
   const malFormed = /\/(%3F.+?)(?:\/|$)/;
   const matches = location.href.match(malFormed);
   if (location.href.includes('https://m.')) {
@@ -255,13 +248,6 @@ async function imdbMain() {
       );
     });
   })();
-
-  //* location.href/link fixes
-  history.pushState({ state: 1 }, 'new state', sanitizeLink(location.href));
-  waitForEach('a[href*="ref"]', linkEl => {
-    const newUrl = sanitizeLink(linkEl.href);
-    linkEl.href = newUrl ? newUrl : linkEl.href;
-  });
 
   //? I'm not sure what this is 👇
   const $moreFromSectionEl = $(`[data-testid="more-from-section"]`);
