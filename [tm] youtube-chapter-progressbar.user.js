@@ -1,8 +1,15 @@
 (async function () {
   'use strict';
 
-  const btnEl = await waitFor('#container .ytp-chapter-title');
-  await asyncTimeout(2000);
+  const btnEl = await waitFor(
+    '#container .ytp-chapter-title:has([title="View chapter"])',
+  );
+  await asyncTimeout( 2000 );
+  // 👇🏻 recheck for the child element to ensure it exists before proceeding
+  const childEl = btnEl.querySelector( '[title="View chapter"]' );
+  if ( !childEl ) { 
+    return;
+  }
   btnEl.click();
   const video = document.querySelector(`video`);
 
