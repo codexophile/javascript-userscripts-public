@@ -2072,10 +2072,18 @@ function makeMarkable({
       style(el, 'position: relative');
     }
 
-    const btn = generateElements('<button type="button">Mark</button>', el);
+    const markBtnEl = generateElements(
+      '<button type="button">Mark</button>',
+      el,
+    );
+    console.log(markBtnEl);
+    markBtnEl.title = `id: ${id}`;
+    markBtnEl.style.setProperty('width', 'min-content', 'important');
+    markBtnEl.style.setProperty('height', 'min-content', 'important');
     style(
-      btn,
+      markBtnEl,
       `
+      font-size: 0.8rem;
       position: absolute;
       top: 0;
       right: 0;
@@ -2087,7 +2095,7 @@ function makeMarkable({
       cursor: pointer;
     `,
     );
-    btn.addEventListener('click', e => {
+    markBtnEl.addEventListener('click', e => {
       e.preventDefault();
       e.stopPropagation();
       saveMark(id);
@@ -2848,8 +2856,8 @@ function getVideoInfo(url, options = {}) {
  * const result = await checkImageUrl("https://example.com/photo.jpg");
  * console.log(result.isWorking);
  */
- function checkImageUrl(imageUrl, timeoutMilliseconds = 10000) {
-  return new Promise((resolve) => {
+function checkImageUrl(imageUrl, timeoutMilliseconds = 10000) {
+  return new Promise(resolve => {
     const imageElement = new Image();
 
     /**
@@ -2858,20 +2866,20 @@ function getVideoInfo(url, options = {}) {
      * @param {ImageCheckResult["status"]} status - Why the check finished.
      * @returns {void}
      */
-    const finishCheck = (status) => {
+    const finishCheck = status => {
       clearTimeout(timeoutHandle);
       imageElement.onload = null;
       imageElement.onerror = null;
-      resolve({ imageUrl, status, isWorking: status === "loaded" });
+      resolve({ imageUrl, status, isWorking: status === 'loaded' });
     };
 
     const timeoutHandle = setTimeout(() => {
-      finishCheck("timeout");
-      imageElement.src = ""; // Cancels the pending download.
+      finishCheck('timeout');
+      imageElement.src = ''; // Cancels the pending download.
     }, timeoutMilliseconds);
 
-    imageElement.onload = () => finishCheck("loaded");
-    imageElement.onerror = () => finishCheck("error");
+    imageElement.onload = () => finishCheck('loaded');
+    imageElement.onerror = () => finishCheck('error');
     imageElement.src = imageUrl;
   });
 }
@@ -2889,7 +2897,7 @@ function getVideoInfo(url, options = {}) {
  * const results = await checkImageUrls(urls, { maximumConcurrentChecks: 4 });
  * const brokenUrls = results.filter((result) => !result.isWorking);
  */
- async function checkImageUrls(
+async function checkImageUrls(
   imageUrls,
   { maximumConcurrentChecks = 6, timeoutMilliseconds = 10000 } = {},
 ) {
@@ -2911,7 +2919,10 @@ function getVideoInfo(url, options = {}) {
     }
   };
 
-  const workerCount = Math.min(Math.max(1, maximumConcurrentChecks), imageUrls.length);
+  const workerCount = Math.min(
+    Math.max(1, maximumConcurrentChecks),
+    imageUrls.length,
+  );
   await Promise.all(Array.from({ length: workerCount }, runWorker));
 
   return results;
