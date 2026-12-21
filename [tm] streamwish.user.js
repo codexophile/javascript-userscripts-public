@@ -36,6 +36,8 @@
       mediaPlayerEl.parentElement,
     );
 
+    if (attemptStoryboardWithPlayerApi(storyboardParent, videoEl)) return;
+
     const videoId = location.pathname.split('/').pop();
     const { sbHost, sbUrlCandidate } = await getStoryboardHost();
 
@@ -44,11 +46,16 @@
     const sbUrlCandidate2 = `https://${sbHost}/${videoId}0000.jpg`;
     // https://38x.io/img/ke43lago/enx4a/sprite.jpg
     // https://38x.io/8rji0000.jpg
-    console.log({ sbUrlCandidate, sbUrlCandidate2 });
-    const result = await checkImageUrls([sbUrlCandidate2, sbUrlCandidate]);
 
-    //  const storyboardUrl = getStoryboardUrl();
-    console.log(result, result[0]);
+    // https://38x.io/img/m5ies7el/sgkpm/sprite.jpg
+    // https://38x.io/img/m5ies7el/sgkpm/sprite.jpg
+    const result = await checkImageUrls([sbUrlCandidate2, sbUrlCandidate]);
+    if (!result.length) {
+      console.log('No working storyboard images found.');
+      return;
+    }
+
+    const chosenImgUrl = result[0].imageUrl;
 
     await storyboardV2({
       parent: storyboardParent,
@@ -56,11 +63,61 @@
       rows: 10,
       video: videoEl,
       totalSlots: 100,
-      imageUrls: [sbUrlCandidate2],
+      imageUrls: [chosenImgUrl],
       controls: { enabled: true },
     });
   })();
 })();
+
+async function attemptStoryboardWithPlayerApi(storyboardParent, videoEl) {
+  console.log('xxx');
+  const tracks = jwplayer().getConfig().tracks;
+  if (!tracks || !tracks.length) {
+    console.log('No storyboard tracks found in player API.');
+    return;
+  }
+  const thumbnailFileUrls = tracks
+    .filter(item => item.kind === 'thumbnails')
+    .map(item => item.file);
+  if (!thumbnailFileUrls.length) {
+    console.log('No thumbnail file URLs found in player API tracks.');
+    return;
+  }
+
+  const chosenUrl = thumbnailFileUrls[0];
+  const searchParaObj = new URLSearchParams(chosenUrl);
+  if (searchParaObj && searchParaObj.has('url')) {
+    const sbUrl = searchParaObj.get('url');
+    await storyboardV2({
+      parent: storyboardParent,
+      columns: 10,
+      rows: 10,
+      video: videoEl,
+      totalSlots: 100,
+      imageUrls: [sbUrl],
+      controls: { enabled: true },
+    });
+    return true;
+  }
+
+  const arr = chosenUrl.split('/');
+  arr.pop();
+  const baseUrl = arr.join('/') + '/';
+  console.log(chosenUrl, baseUrl);
+
+  try {
+    await storyboardV2({
+      webvtt: await fetch(chosenUrl).then(res => res.text()),
+      baseUrl,
+      parent: storyboardParent,
+      video: videoEl,
+      controls: { enabled: true },
+    });
+  } catch (error) {
+    return false;
+  }
+  return true;
+}
 
 function getStoryboardUrl() {
   const posterEl = document.querySelector(`#player-button-container`);
