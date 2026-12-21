@@ -2891,15 +2891,19 @@ function checkImageUrl(imageUrl, timeoutMilliseconds = 10000) {
  * @param {object} [options] - Optional settings.
  * @param {number} [options.maximumConcurrentChecks=6] - Most URLs loading at once (at least 1).
  * @param {number} [options.timeoutMilliseconds=10000] - Timeout for each URL.
+ * @param {boolean} [options.onlySuccessful=true] - Whether to omit failed image checks.
  * @returns {Promise<ImageCheckResult[]>} Results in the same order as `imageUrls`.
  *
  * @example
- * const results = await checkImageUrls(urls, { maximumConcurrentChecks: 4 });
- * const brokenUrls = results.filter((result) => !result.isWorking);
+ * const workingImages = await checkImageUrls(urls, { maximumConcurrentChecks: 4 });
  */
 async function checkImageUrls(
   imageUrls,
-  { maximumConcurrentChecks = 6, timeoutMilliseconds = 10000 } = {},
+  {
+    maximumConcurrentChecks = 6,
+    timeoutMilliseconds = 10000,
+    onlySuccessful = true,
+  } = {},
 ) {
   const results = new Array(imageUrls.length);
   let nextUrlIndex = 0;
@@ -2912,10 +2916,12 @@ async function checkImageUrls(
   const runWorker = async () => {
     while (nextUrlIndex < imageUrls.length) {
       const currentUrlIndex = nextUrlIndex++;
-      results[currentUrlIndex] = await checkImageUrl(
+      const result = await checkImageUrl(
         imageUrls[currentUrlIndex],
         timeoutMilliseconds,
       );
+      if (onlySuccessful && !result.isWorking) continue;
+      results[currentUrlIndex] = result;
     }
   };
 
@@ -2925,7 +2931,9 @@ async function checkImageUrls(
   );
   await Promise.all(Array.from({ length: workerCount }, runWorker));
 
-  return results;
+  return onlySuccessful
+    ? results.filter(result => result !== undefined)
+    : results;
 }
 
 /**
@@ -3964,6 +3972,10 @@ function fetchDoc(url, headers = '', returnHtml) {
       responseType: 'document',
       onload: response => {
         const resText = response.responseText;
+        if (response.status !== 200) {
+          reject(`Request failed with status ${response.status}`);
+          return false;
+        }
         if (!resText) {
           reject('no response text');
           return false;
