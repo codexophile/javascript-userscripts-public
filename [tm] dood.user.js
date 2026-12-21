@@ -1,17 +1,15 @@
 'use strict';
 
 const deb = disableDebuggingObstructions();
-console.log(deb);
-console.log(
-  location.href,
-  location.href.includes('/d/'),
-  location.href.includes('#noRedirect'),
-);
 if (location.href.includes('/d/') && !location.href.includes('#noRedirect')) {
   const iframeSrc = document.querySelector('iframe').src;
-  window.stop();
-  location.href = iframeSrc;
-  // location.href = location.href.replace( '/d/', '/e/' )
+  //   window.stop();
+  //   location.href = iframeSrc;
+  try {
+    location.replace(iframeSrc);
+  } catch (error) {
+    alert(error.message);
+  }
 }
 if (location.href.includes('/e/')) {
   GmAddStyle(`iframe { display: none !important; }`);
