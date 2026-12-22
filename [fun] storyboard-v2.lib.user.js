@@ -76,7 +76,7 @@
  * @property {number} index Global slot index (stable even if an earlier sheet failed).
  * @property {number | null} time Explicit start time in seconds (WebVTT), else `null`.
  * @property {HTMLDivElement} element The `.sb-tile` element.
- * @property {HTMLCanvasElement | null} canvas The thumbnail canvas (`null` for error tiles).
+ * @property {HTMLCanvasElement | null} canvas The thumbnail canvas (`null` while pending or failed).
  * @property {HTMLDivElement} label The timestamp label element.
  * @property {boolean} failed `true` when the tile is an "Image load error" placeholder.
  */
@@ -147,7 +147,7 @@
  *
  * @typedef {object} StoryboardJob
  * @property {string} url Absolute image URL.
- * @property {Pick<StoryboardCrop, 'index' | 'time'>} fallback Slot used for the error tile.
+ * @property {Pick<StoryboardCrop, 'index' | 'time'>[]} slots All pre-rendered slots represented by this image.
  * @property {(image: StoryboardImage) => StoryboardCrop[]} crops Produces the crops for a loaded image.
  */
 
@@ -866,15 +866,59 @@ function _sbEl(tag, className = '', text = '') {
 }
 
 /**
- * Builds one tile from a crop of a loaded image.
+ * Creates a tile shell before its image is available.
  *
+ * @param {Pick<StoryboardCrop, 'index' | 'time'>} slot Slot represented by the tile.
+ * @param {string | null} linkUrl Optional link target base.
+ * @returns {StoryboardTile} The pending tile.
+ * @example
+ * ```js
+ * const tile = _sbCreatePendingTile({ index: 0, time: 0 }, null);
+ * ```
+ */
+function _sbCreatePendingTile(slot, linkUrl) {
+  const element = _sbEl('div', 'sb-tile sb-pending');
+  element.dataset.sbIndex = String(slot.index);
+  element.setAttribute('aria-busy', 'true');
+  const label = _sbEl('div', 'sb-time');
+
+  if (linkUrl) {
+    const url = new URL(linkUrl, document.baseURI);
+    _sbUpdateHashValues(url, new Map([['slot', String(slot.index)]]));
+    const a = _sbEl('a');
+    a.href = url.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.append(label);
+    element.append(a);
+  } else {
+    element.append(label);
+  }
+
+  return {
+    index: slot.index,
+    time: slot.time,
+    element,
+    canvas: null,
+    label,
+    failed: false,
+  };
+}
+
+/**
+ * Draws a loaded crop into an existing tile without replacing its element.
+ *
+ * @param {StoryboardTile} tile Pending tile to populate.
  * @param {StoryboardCrop} crop Region and slot.
  * @param {StoryboardImage} image Loaded source image.
- * @param {string | null} linkUrl Optional link target base.
- * @returns {StoryboardTile} The tile.
+ * @returns {void}
  * @throws {Error} When no 2D context is available or drawing fails.
+ * @example
+ * ```js
+ * _sbRenderTile(tile, crop, image);
+ * ```
  */
-function _sbCreateTile(crop, image, linkUrl) {
+function _sbRenderTile(tile, crop, image) {
   const canvas = _sbEl('canvas');
   canvas.width = Math.round(crop.sw);
   canvas.height = Math.round(crop.sh);
@@ -892,52 +936,35 @@ function _sbCreateTile(crop, image, linkUrl) {
     canvas.height,
   );
 
-  const element = _sbEl('div', 'sb-tile');
-  element.dataset.sbIndex = String(crop.index);
-  const label = _sbEl('div', 'sb-time');
-
-  if (linkUrl) {
-    const url = new URL(linkUrl, document.baseURI);
-    _sbUpdateHashValues(url, new Map([['slot', String(crop.index)]]));
-    const a = _sbEl('a');
-    a.href = url.href;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.append(canvas, label);
-    element.append(a);
-  } else {
-    element.append(canvas, label);
-  }
-
-  return {
-    index: crop.index,
-    time: crop.time,
-    element,
-    canvas,
-    label,
-    failed: false,
-  };
+  tile.element.classList.remove('sb-pending', 'sb-error');
+  tile.element.removeAttribute('aria-busy');
+  const link = tile.element.querySelector('a');
+  if (link) link.prepend(canvas);
+  else tile.element.prepend(canvas);
+  tile.canvas = canvas;
+  tile.failed = false;
 }
 
 /**
- * Builds a red "Image load error" placeholder tile.
+ * Replaces a pending tile's contents with the image-load error message.
  *
- * @param {Pick<StoryboardCrop, 'index' | 'time'>} slot Slot the tile stands in for.
- * @returns {StoryboardTile} The placeholder tile.
+ * @param {StoryboardTile} tile Pending tile to mark as failed.
+ * @returns {void}
+ * @example
+ * ```js
+ * _sbSetTileError(tile);
+ * ```
  */
-function _sbCreateErrorTile(slot) {
-  const element = _sbEl('div', 'sb-tile sb-error', 'Image load error');
-  element.dataset.sbIndex = String(slot.index);
-  const label = _sbEl('div', 'sb-time');
-  element.append(label);
-  return {
-    index: slot.index,
-    time: slot.time,
-    element,
-    canvas: null,
-    label,
-    failed: true,
-  };
+function _sbSetTileError(tile) {
+  tile.element.classList.remove('sb-pending');
+  tile.element.classList.add('sb-error');
+  tile.element.removeAttribute('aria-busy');
+  tile.element.replaceChildren(
+    document.createTextNode('Image load error'),
+    tile.label,
+  );
+  tile.canvas = null;
+  tile.failed = true;
 }
 
 /**
@@ -1079,14 +1106,14 @@ function _sbEnsureStyles() {
 
 /**
  * Renders a storyboard grid into `options.parent` and resolves once all
- * tiles have loaded. The grid appears immediately and fills progressively, in
- * source order.
+ * images have settled. The grid and all slot tiles appear immediately in slot
+ * order; each tile is populated or marked as failed when its image settles.
  *
  * Both input modes (sprite sheets, WebVTT cues) go through the same pipeline:
  * build jobs, load each image once (shared sheets are cached and released after
- * their last use), crop tiles, append. Image failures never reject; they
- * produce red placeholder tiles that keep their slot index so later tiles still
- * seek correctly.
+ * their last use), and crop tiles in place. Image failures never reject; they
+ * produce red placeholders in every slot for that image, keeping later tiles'
+ * indexes stable so they still seek correctly.
  *
  * If a sprite-sheet layout cannot be resolved without the duration, this waits
  * for the selected video's `loadedmetadata` event before building tiles. When
@@ -1186,10 +1213,10 @@ async function storyboardV2(options) {
 
     if (webvtt) {
       jobs = parseWebvtt(webvtt, base).map((cue, index) => {
-        const fallback = { index, time: cue.startTime };
+        const slot = { index, time: cue.startTime };
         return {
           url: cue.imageUrl,
-          fallback,
+          slots: [slot],
           crops: image => [
             {
               index,
@@ -1232,12 +1259,23 @@ async function storyboardV2(options) {
 
       const resolved = layout;
       const perSheet = resolved.columns * resolved.rows;
-      jobs = urls.map((url, sheet) => ({
-        url,
-        fallback: { index: sheet * perSheet, time: null },
-        crops: image =>
-          _sbGridCrops(image, resolved, sheet * perSheet, limit()),
-      }));
+      const slotLimit = resolved.totalSlots ?? _sbPositive(totalSlots);
+      jobs = urls.map((url, sheet) => {
+        const firstIndex = sheet * perSheet;
+        const slotCount =
+          slotLimit === null
+            ? perSheet
+            : Math.max(0, Math.min(perSheet, slotLimit - firstIndex));
+        const slots = Array.from({ length: slotCount }, (_, offset) => ({
+          index: firstIndex + offset,
+          time: null,
+        }));
+        return {
+          url,
+          slots,
+          crops: image => _sbGridCrops(image, resolved, firstIndex, limit()),
+        };
+      });
     }
 
     /**
@@ -1249,7 +1287,9 @@ async function storyboardV2(options) {
     }
 
     const max = limit();
-    if (max) jobs = jobs.filter(job => job.fallback.index < max);
+    jobs = jobs.filter(
+      job => job.slots.length > 0 && (!max || job.slots[0].index < max),
+    );
 
     const loadStatus = _sbEl('div', 'sb-load-status');
     const spinner = _sbEl('span', 'sb-spinner');
@@ -1369,6 +1409,18 @@ async function storyboardV2(options) {
       updateInterval();
       tiles.forEach(labelTile);
     };
+
+    for (const job of jobs) {
+      for (const slot of job.slots) {
+        const tile = _sbCreatePendingTile(slot, linkUrl);
+        tiles.push(tile);
+        byIndex.set(tile.index, tile);
+        byElement.set(tile.element, tile);
+        grid.insertBefore(tile.element, loadStatus);
+      }
+    }
+    updateInterval();
+    tiles.forEach(labelTile);
 
     /**
      * Whether the resolved video has portrait dimensions available.
@@ -1653,54 +1705,81 @@ async function storyboardV2(options) {
       }
     }
 
-    // ---- 6. Load and render in source order ------------------------------
+    // ---- 6. Fill the prerendered slots as images settle --------------------
+    updatePlaybackState();
+
     jobs.forEach(job => getImage(job.url)); // start prefetching (limited concurrency)
 
-    for (const job of jobs) {
-      if (signal.aborted) break;
-
-      /** @type {StoryboardTile[]} */
-      let batch;
-      let jobFailed = false;
-      try {
-        const image = await getImage(job.url);
-        batch = job.crops(image).map(crop => {
-          try {
-            return _sbCreateTile(crop, image, linkUrl);
-          } catch (error) {
-            console.warn('[storyboard] tile failed', error);
-            jobFailed = true;
-            return _sbCreateErrorTile(crop);
+    await Promise.all(
+      jobs.map(async job => {
+        let jobFailed = false;
+        try {
+          const image = await getImage(job.url);
+          if (signal.aborted) return;
+          /** @type {Set<number>} */
+          const rendered = new Set();
+          for (const crop of job.crops(image)) {
+            const tile = byIndex.get(crop.index);
+            if (!tile) continue;
+            try {
+              _sbRenderTile(tile, crop, image);
+              rendered.add(crop.index);
+            } catch (error) {
+              console.warn('[storyboard] tile failed', error);
+              jobFailed = true;
+              _sbSetTileError(tile);
+            }
           }
-        });
-      } catch (error) {
-        console.warn('[storyboard] image failed', job.url, error);
-        batch = [_sbCreateErrorTile(job.fallback)];
-        jobFailed = true;
-      }
-      release(job.url);
-
-      for (const tile of batch) {
-        tiles.push(tile);
-        byIndex.set(tile.index, tile);
-        byElement.set(tile.element, tile);
-        if (!nativeSize && tile.canvas) {
-          nativeSize = { width: tile.canvas.width, height: tile.canvas.height };
-          setTileWidth(
-            _sbPositive(tileWidth) ?? Math.max(nativeSize.width, minTileWidth),
-          );
-          syncAspectRatio();
+          for (const slot of job.slots) {
+            if (rendered.has(slot.index)) continue;
+            const tile = byIndex.get(slot.index);
+            if (tile && !tile.failed) {
+              _sbSetTileError(tile);
+              jobFailed = true;
+            }
+          }
+        } catch (error) {
+          if (signal.aborted) return;
+          console.warn('[storyboard] image failed', job.url, error);
+          job.slots.forEach(slot => {
+            const tile = byIndex.get(slot.index);
+            if (tile) _sbSetTileError(tile);
+          });
+          jobFailed = true;
+        } finally {
+          release(job.url);
         }
-      }
-      grid.append(...batch.map(tile => tile.element));
-      if (jobFailed || batch.some(tile => tile.failed)) failedJobs++;
-      completedJobs++;
-      grid.append(loadStatus);
-      updateLoadStatus();
-      updateInterval();
-      batch.forEach(labelTile);
-      updatePlaybackState();
-    }
+
+        if (signal.aborted) return;
+        if (!nativeSize) {
+          for (const tile of tiles) {
+            if (tile.canvas) {
+              nativeSize = {
+                width: tile.canvas.width,
+                height: tile.canvas.height,
+              };
+              setTileWidth(
+                _sbPositive(tileWidth) ??
+                  Math.max(nativeSize.width, minTileWidth),
+              );
+              syncAspectRatio();
+              break;
+            }
+            if (!tile.failed) break;
+          }
+        }
+        if (jobFailed) failedJobs++;
+        completedJobs++;
+        grid.append(loadStatus);
+        updateLoadStatus();
+        updateInterval();
+        job.slots.forEach(slot => {
+          const tile = byIndex.get(slot.index);
+          if (tile) labelTile(tile);
+        });
+        updatePlaybackState();
+      }),
+    );
 
     // ---- 7. Finish ---------------------------------------------------------
     if (videoSelector && !video) {
