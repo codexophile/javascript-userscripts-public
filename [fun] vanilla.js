@@ -2076,7 +2076,6 @@ function makeMarkable({
       '<button type="button">Mark</button>',
       el,
     );
-    console.log(markBtnEl);
     markBtnEl.title = `id: ${id}`;
     markBtnEl.style.setProperty('width', 'min-content', 'important');
     markBtnEl.style.setProperty('height', 'min-content', 'important');
