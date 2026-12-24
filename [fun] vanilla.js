@@ -2053,7 +2053,9 @@ function makeMarkable({
         currentEl: el,
         parentEl,
       });
-      return;
+      throw new Error(
+        `Element does not contain a unique ID using selector "${uidElSelector}" and attribute "${uidAttr}".`,
+      );
     }
 
     if (id in marked) {
@@ -2076,6 +2078,7 @@ function makeMarkable({
       '<button type="button">Mark</button>',
       el,
     );
+    console.log(markBtnEl);
     markBtnEl.title = `id: ${id}`;
     markBtnEl.style.setProperty('width', 'min-content', 'important');
     markBtnEl.style.setProperty('height', 'min-content', 'important');
@@ -2127,7 +2130,8 @@ function makeMarkable({
    * @returns {HTMLAnchorElement} The replacement link.
    */
   function replaceMarkedElement(el) {
-    const a = document.createElement('a');
+    const a = generateElements('<a target="_blank"></a>');
+    a.classList.add('marked-link');
     a.href = el.querySelector(hrefElSelector)?.href || '#';
     a.textContent = el.textContent.replace(/\s+/g, ' ').trim();
     style(
@@ -2137,6 +2141,10 @@ function makeMarkable({
       margin: 5px;
       padding: 5px;
       border: 1px solid yellow;
+      white-space: nowrap;
+      overflow: hidden;        
+      text-overflow: ellipsis; 
+      max-width: 600px;        
     `,
     );
     el.replaceWith(a);
