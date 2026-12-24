@@ -3,7 +3,7 @@
 // @namespace    https://github.com/stupidgiraffe/instagram-full-size-gallery-downloader
 // @author       William Harris; based on the original script by driver8
 // @license      AGPL-3.0-or-later
-// @description  Rebuilds Instagram into an uncropped full-size photo and video gallery with smooth zoom, continuous browsing, load-all, and direct downloads.
+// @description  Rebuilds Instagram into an uncropped full-size media gallery with smooth zoom, continuous browsing, downloads, and optional local duplicate skipping.
 // @homepageURL  https://github.com/stupidgiraffe/instagram-full-size-gallery-downloader
 // @supportURL   https://github.com/stupidgiraffe/instagram-full-size-gallery-downloader/issues
 // @contributionURL https://buymeacoffee.com/stupidgiraffe
@@ -30,6 +30,8 @@
 // @connect      i.instagram.com
 // @connect      *.cdninstagram.com
 // @connect      *.fbcdn.net
+// @connect      localhost
+// @connect      127.0.0.1
 
 // @run-at       document-start
 
@@ -61,6 +63,7 @@
   const APP_ID = '936619743392459';
   const ASBD_ID = '198387';
   const STORAGE_KEY = 'igFullSizeGallery.v2.settings';
+  const LOAD_ALL_PAGE_DELAY_MS = 450;
 
   const DEFAULTS = Object.freeze({
     layout: 'fit', // fit | masonry | classic | contact
@@ -69,6 +72,7 @@
     filter: 'all', // all | image | video
     captions: false,
     autoLoad: true,
+    skipExistingPosts: false,
     thumbnailMode: 'contain', // contain | crop
     theme: 'dark',
     maxPages: 0, // 0 = unlimited
@@ -90,6 +94,10 @@
     loadAll: false,
     opened: false,
     pagesLoaded: 0,
+    pageLoadDurationMs: 0,
+    pageLoadSamples: 0,
+    pageLoadStartedAt: null,
+    etaTimer: null,
     media: [],
     controller: null,
     observer: null,
@@ -101,6 +109,7 @@
     autoTimer: null,
     mediaById: new Map(),
     postGroups: new Map(),
+    diskSearches: new Map(),
     detailJobs: new Map(),
     detailPaused: false,
     detailRequests: 0,
@@ -148,6 +157,51 @@
         stored.hideViewerControls = stored.controlsHidden;
     }
     return { ...DEFAULTS, ...stored };
+  }
+
+  /**
+   * Searches the local Everything HTTP server for files matching an Instagram post.
+   *
+   * @param {string} postId Numeric Instagram post identifier.
+   * @param {string} [shortcode=''] Instagram post shortcode from its URL.
+   * @returns {Promise<Object[]>} Matching local file records.
+   * @throws {Error} If the local server request fails or returns an invalid response.
+   * @example
+   * ```js
+   * const files = await searchDiskPost('1234567890', 'Dd_6OwjErfh');
+   * ```
+   */
+  function searchDiskPost(postId, shortcode = '') {
+     const safeShortcode = /^[A-Za-z0-9_-]{1,11}$/.test(shortcode)
+       ? shortcode
+       : '';
+     const cacheKey = `${postId}:${safeShortcode}`;
+    if (state.diskSearches.has(cacheKey))
+      return state.diskSearches.get(cacheKey);
+     const searchTerms = safeShortcode
+       ? `${postId} | ${safeShortcode}`
+      : postId;
+    const url =
+      `http://127.0.0.1:7777/?search=${encodeURIComponent(searchTerms)}` +
+      '&json=1&path_column=1';
+    const request = gmJson(url, {
+      networkErrorMessage:
+        'NetworkError while requesting the local Everything server',
+      timeoutErrorMessage: 'Local Everything search timed out',
+    }).then(response => {
+      const results = response?.results;
+      if (!results || typeof results !== 'object')
+        throw new Error('Local Everything search returned invalid results.');
+      return Object.values(results).filter(
+        result => result && typeof result === 'object',
+      );
+    });
+    state.diskSearches.set(cacheKey, request);
+    request.catch(() => {
+      if (state.diskSearches.get(cacheKey) === request)
+        state.diskSearches.delete(cacheKey);
+    });
+    return request;
   }
 
   function saveSettings() {
@@ -233,8 +287,18 @@
           }
         },
         onerror: () =>
-          reject(new Error('NetworkError while requesting Instagram data')),
-        ontimeout: () => reject(new Error('Instagram request timed out')),
+          reject(
+            new Error(
+              options.networkErrorMessage ||
+                'NetworkError while requesting Instagram data',
+            ),
+          ),
+        ontimeout: () =>
+          reject(
+            new Error(
+              options.timeoutErrorMessage || 'Instagram request timed out',
+            ),
+          ),
         onabort: () => reject(new DOMException('Aborted', 'AbortError')),
       });
       options.signal?.addEventListener('abort', () => request.abort?.(), {
@@ -573,7 +637,7 @@
         native.pendingUpdates.set(key, media);
         return;
       }
-      appendRawMedia([media]);
+      queueAppendRawMedia([media]);
       state.nativeConsumed.set(key, signature);
       ui?.refresh();
       Promise.resolve().then(resumeUnfinishedDetails);
@@ -1126,7 +1190,7 @@
     }
     if (state.opened && state.routeKey === route.key && state.postGroups.size) {
       if (updates.size) {
-        appendRawMedia([...updates.values()]);
+        queueAppendRawMedia([...updates.values()]);
         for (const key of updates.keys())
           state.nativeConsumed.set(key, native.items.get(key)?.signature);
         Promise.resolve().then(resumeUnfinishedDetails);
@@ -1819,10 +1883,105 @@
     );
   }
 
+  /**
+   * Estimates currently known feed totals from Instagram's post and pagination data.
+   *
+   * @returns {{media: number, pages: number, totalKnown: boolean}} Estimated media and page totals.
+   * @example
+   * ```js
+   * const totals = getKnownLoadTotals();
+   * console.log(`${totals.media} media across ${totals.pages} pages`);
+   * ```
+   */
+  function getKnownLoadTotals() {
+    const expectedPosts = Number(native.expectedPosts);
+    const totalKnown =
+      native.expectedPosts != null &&
+      Number.isSafeInteger(expectedPosts) &&
+      expectedPosts >= 0;
+    const postKeys = new Set([
+      ...native.items.keys(),
+      ...native.profileCodes,
+      ...state.postGroups.keys(),
+    ]);
+    const knownPosts = postKeys.size;
+    let knownMedia = 0;
+    for (const { media } of native.items.values()) {
+      const shape = postShape(media);
+      knownMedia += Math.max(1, shape.expected, shape.children.length);
+    }
+    knownMedia = Math.max(knownMedia, state.media.length);
+
+    const pageSizes = [...native.feedPages.values()]
+      .map(page => page.codes.length)
+      .filter(size => size > 0);
+    const averagePostsPerPage = pageSizes.length
+      ? pageSizes.reduce((sum, size) => sum + size, 0) / pageSizes.length
+      : native.feedPages.size
+        ? knownPosts / native.feedPages.size
+        : 0;
+    const observedPostsPerPage =
+      averagePostsPerPage ||
+      (state.pagesLoaded ? knownPosts / state.pagesLoaded : 0);
+    const totalPosts = totalKnown
+      ? Math.max(expectedPosts, knownPosts)
+      : knownPosts;
+    const totalPages = Math.max(
+      state.pagesLoaded,
+      native.feedPages.size,
+      totalKnown && observedPostsPerPage
+        ? Math.ceil(totalPosts / observedPostsPerPage)
+        : 0,
+    );
+    const loadedPosts = Math.max(knownPosts, state.postGroups.size);
+    const averageMediaPerPost = loadedPosts
+      ? knownMedia / loadedPosts
+      : 1;
+    const totalMedia = totalKnown
+      ? Math.max(knownMedia, Math.ceil(totalPosts * averageMediaPerPost))
+      : knownMedia;
+    const pageLimit = Number(state.settings.maxPages) || 0;
+
+    return {
+      media: totalMedia,
+      pages:
+        pageLimit > 0
+          ? Math.max(state.pagesLoaded, Math.min(totalPages, pageLimit))
+          : totalPages,
+      totalKnown,
+    };
+  }
+
+  /**
+   * Stops the periodic status-bar ETA refresh.
+   *
+   * @returns {void}
+   * @example
+   * ```js
+   * clearEtaTimer(); // Stop live updates when loading ends.
+   * ```
+   */
+  function clearEtaTimer() {
+    if (state.etaTimer == null) return;
+    win.clearInterval(state.etaTimer);
+    state.etaTimer = null;
+  }
+
+  /**
+   * Resets gallery data and timers for a newly detected Instagram route.
+   *
+   * @param {{mode: string, username: string, key: string}} [route=detectRoute()] The route to load.
+   * @returns {void}
+   * @example
+   * ```js
+   * resetSession(); // Clear old progress before loading the current route.
+   * ```
+   */
   function resetSession(route = detectRoute()) {
     state.controller?.abort();
     win.clearTimeout(state.autoTimer);
     state.autoTimer = null;
+    clearEtaTimer();
     state.generation += 1;
     state.routeKey = route.key;
     state.mode = route.mode;
@@ -1835,6 +1994,7 @@
     state.starting = false;
     state.mediaById = new Map();
     state.postGroups = new Map();
+    state.diskSearches = new Map();
     state.detailJobs = new Map();
     state.detailPaused = false;
     state.detailRequests = 0;
@@ -1845,6 +2005,9 @@
     state.loading = false;
     state.loadAll = false;
     state.pagesLoaded = 0;
+    state.pageLoadDurationMs = 0;
+    state.pageLoadSamples = 0;
+    state.pageLoadStartedAt = null;
     state.media = [];
     state.lightboxIndex = -1;
     state.stats = { images: 0, videos: 0, carousels: 0, failures: 0 };
@@ -1875,6 +2038,18 @@
     }
   }
 
+  /**
+   * Loads the next gallery page and updates pagination and timing state.
+   *
+   * @param {boolean} [detailsOnly=false] Whether to retry only incomplete post details.
+   * @param {boolean} [retryProfile=false] Whether to retry the initial profile request.
+   * @returns {Promise<Object>} The page-load result, including any waiting or error state.
+   * @example
+   * ```js
+   * const result = await loadNextPage();
+   * if (result.error) console.error(result.error);
+   * ```
+   */
   async function loadNextPage(detailsOnly = false, retryProfile = false) {
     if (state.loading || (!detailsOnly && state.exhausted) || !state.opened)
       return { added: 0, busy: state.loading };
@@ -1894,6 +2069,10 @@
     state.controller?.abort();
     state.controller = new AbortController();
     state.autoPaused = false;
+    const pageStartedAt = performance.now();
+    state.pageLoadStartedAt = pageStartedAt;
+    if (state.etaTimer == null)
+      state.etaTimer = win.setInterval(() => ui.refreshEta(), 1000);
     ui.setStatus(
       state.pagesLoaded ? 'Loading more media…' : 'Reading Instagram media…',
     );
@@ -1907,7 +2086,7 @@
         : await fetchPage(state.controller.signal, retryProfile);
       checkSession(generation, route, state.controller.signal);
       const before = state.media.length;
-      appendRawMedia(json.items);
+      await appendRawMedia(json.items);
       await expandPosts(
         incompletePosts().map(group => group.media),
         generation,
@@ -1916,8 +2095,11 @@
       );
       checkSession(generation, route, state.controller.signal);
       const added = state.media.length - before;
-      if ((json.items.length || json.__pageFetched) && !detailsOnly)
+      if ((json.items.length || json.__pageFetched) && !detailsOnly) {
         state.pagesLoaded += 1;
+        state.pageLoadDurationMs += performance.now() - pageStartedAt;
+        state.pageLoadSamples += 1;
+      }
       // Responses may have advanced the feed while post details were loading.
       state.hasMore = detailsOnly
         ? state.hasMore
@@ -1954,9 +2136,11 @@
     } finally {
       if (generation === state.generation) {
         state.loading = false;
+        state.pageLoadStartedAt = null;
         ui.refresh();
         Promise.resolve().then(resumeUnfinishedDetails);
         scheduleAutoLoad();
+        if (!state.loadAll) clearEtaTimer();
       }
     }
   }
@@ -2096,7 +2280,55 @@
     });
   }
 
-  function appendRawMedia(rawItems) {
+  /**
+   * Converts Instagram posts into gallery entries or local-file placeholders.
+   *
+   * @param {Object[]} rawItems Instagram media objects to append or update.
+   * @returns {Promise<void>} Resolves after any configured local-file searches finish.
+   * @example
+   * ```js
+   * await appendRawMedia(response.items);
+   * ```
+   */
+  async function appendRawMedia(rawItems) {
+    const generation = state.generation;
+    const diskChecks = new Map();
+    const diskErrors = [];
+    if (state.settings.skipExistingPosts) {
+      await Promise.all(
+        (rawItems || []).map(async raw => {
+          if (!raw || isAd(raw)) return;
+          const key = postKey(raw);
+          const postId = mediaIdForPost(raw);
+          if (!key || !postId || diskChecks.has(key)) return;
+          const shortcode = String(raw.shortcode || raw.code || '');
+          try {
+            diskChecks.set(key, {
+              postId,
+              matches: await searchDiskPost(postId, shortcode),
+            });
+          } catch (error) {
+            diskChecks.set(key, { postId, matches: [] });
+            diskErrors.push({ postId, error });
+          }
+        }),
+      );
+    }
+    if (generation !== state.generation) return;
+    if (diskErrors.length) {
+      for (const { postId, error } of diskErrors)
+        console.error(
+          `Local disk search failed for Instagram post ${postId}.`,
+          error,
+        );
+      ui?.toast(
+        `Local disk search failed for ${diskErrors.length} post${
+          diskErrors.length === 1 ? '' : 's'
+        }; showing the regular media cards.`,
+        'error',
+        5000,
+      );
+    }
     const selectedId = state.media[state.lightboxIndex]?.id;
     const oldEntries = state.media.slice();
     for (const raw of rawItems || []) {
@@ -2106,6 +2338,27 @@
       const previousGroup = state.postGroups.get(key);
       const parent = mergePostMedia(previousGroup?.media, raw);
       const shape = postShape(parent);
+      const diskCheck = state.settings.skipExistingPosts
+        ? diskChecks.get(key)
+        : null;
+      if (diskCheck?.matches.length) {
+        const placeholderCard = ui.createDiskPlaceholder(
+          diskCheck.postId,
+          diskCheck.matches,
+        );
+        previousGroup?.placeholderCard?.remove();
+        state.postGroups.set(key, {
+          media: parent,
+          entries: [],
+          complete: true,
+          carousel: shape.carousel,
+          order: previousGroup?.order ?? state.postGroups.size,
+          container: previousGroup?.container || ui.createPostContainer(key),
+          placeholderCard,
+        });
+        continue;
+      }
+      previousGroup?.placeholderCard?.remove();
       const children = shape.children.length ? shape.children : [parent];
       const shortcode = parent.shortcode || parent.code || '';
       const username =
@@ -2203,6 +2456,7 @@
         carousel: shape.carousel,
         order: previousGroup?.order ?? state.postGroups.size,
         container: previousGroup?.container || ui.createPostContainer(key),
+        placeholderCard: null,
       });
     }
     orderGallery(selectedId, oldEntries.length === 0);
@@ -2215,6 +2469,27 @@
       }
     state.mediaById = new Map(state.media.map(entry => [entry.id, entry]));
     ui.refresh();
+  }
+
+  /**
+   * Appends asynchronously discovered posts while reporting unexpected failures.
+   *
+   * @param {Object[]} rawItems Instagram media objects to append or update.
+   * @returns {void}
+   * @example
+   * ```js
+   * queueAppendRawMedia([post]); // Append a network-discovered post.
+   * ```
+   */
+  function queueAppendRawMedia(rawItems) {
+    appendRawMedia(rawItems).catch(error => {
+      console.error('Unable to update the Instagram gallery.', error);
+      ui?.toast(
+        `Unable to update the gallery: ${error.message || error}`,
+        'error',
+        5000,
+      );
+    });
   }
 
   function orderGallery(
@@ -2247,7 +2522,9 @@
     };
     const area = group =>
       Math.max(0, ...group.entries.map(entry => entry.width * entry.height));
-    const visibleGroups = groups.filter(group => group.entries.length);
+    const visibleGroups = groups.filter(
+      group => group.entries.length || group.placeholderCard,
+    );
     if (reorder) {
       const sort = state.settings.sort;
       groups.sort((a, b) => {
@@ -2291,10 +2568,16 @@
           container.appendChild(entry.card);
         index += 1;
       }
+      if (
+        group.placeholderCard &&
+        group.placeholderCard.parentNode !== container
+      )
+        container.appendChild(group.placeholderCard);
       if (!container.parentNode) ui.gallery.appendChild(container);
     });
     for (const group of groups)
-      if (!group.entries.length) group.container?.remove();
+      if (!group.entries.length && !group.placeholderCard)
+        group.container?.remove();
     state.stats.images = state.media.filter(
       entry => entry.type === 'image',
     ).length;
@@ -2592,6 +2875,15 @@
     }
   }
 
+  /**
+   * Starts or stops loading every available page.
+   *
+   * @returns {Promise<void>} Resolves when the load-all operation finishes or stops.
+   * @example
+   * ```js
+   * await toggleLoadAll();
+   * ```
+   */
   async function toggleLoadAll() {
     if (state.loadAll) {
       state.loadAll = false;
@@ -2600,6 +2892,7 @@
       state.controller?.abort();
       win.clearTimeout(state.autoTimer);
       state.autoTimer = null;
+      clearEtaTimer();
       ui.toast('Load all stopped.', 'warning');
       ui.refresh();
       return;
@@ -2632,12 +2925,15 @@
       )
         break;
       if (!state.hasMore) break;
-      await new Promise(resolve => setTimeout(resolve, 450));
+      await new Promise(resolve =>
+        setTimeout(resolve, LOAD_ALL_PAGE_DELAY_MS),
+      );
     }
 
     const missing = incompletePosts().length;
     const completed = state.loadAll && state.exhausted && !missing;
     state.loadAll = false;
+    clearEtaTimer();
     if (!completed) state.autoPaused = true;
     ui.toast(
       completed
@@ -2682,6 +2978,27 @@
     );
   }
 
+  /**
+   * Formats a nonnegative duration as a concise hours, minutes, and seconds value.
+   *
+   * @param {number} durationMs Duration in milliseconds.
+   * @returns {string} A rounded-up human-readable duration.
+   * @example
+   * ```js
+   * formatDuration(90500); // "1m 31s"
+   * ```
+   */
+  function formatDuration(durationMs) {
+    let remainingSeconds = Math.ceil(Math.max(0, durationMs) / 1000);
+    const hours = Math.floor(remainingSeconds / 3600);
+    remainingSeconds %= 3600;
+    const minutes = Math.floor(remainingSeconds / 60);
+    const seconds = remainingSeconds % 60;
+    if (hours) return `${hours}h ${minutes}m`;
+    if (minutes) return `${minutes}m ${seconds}s`;
+    return `${seconds}s`;
+  }
+
   function createUI() {
     const root = doc.createElement('div');
     root.id = 'ig-full-size-gallery-host';
@@ -2713,7 +3030,7 @@
             <button class="danger" data-action="close">Close</button>
           </div>
         </header>
-        <div class="statusbar"><span class="status">Ready.</span><span class="stats"></span></div>
+        <div class="statusbar"><span class="status">Ready.</span><span class="page-progress" title="Pages successfully loaded compared with the configured maximum.">Pages 0 / ∞</span><span class="eta" title="Estimated time based on the currently known media and page totals and observed loading speed. Totals may grow as Instagram reveals more data." aria-live="polite">ETA: —</span><span class="stats"></span></div>
         <div role="main" class="scroller"><div class="gallery"></div><div class="sentinel"></div></div>
         <aside class="settings panel hidden">
           <div class="panel-head"><strong>Settings</strong><button data-action="settings">×</button></div>
@@ -2726,6 +3043,8 @@
           <label>Video volume<input data-setting="videoVolume" type="number" min="0" max="1" step="0.01"></label>
           <label class="check"><input data-setting="captions" type="checkbox"> Show captions</label>
           <label class="check"><input data-setting="autoLoad" type="checkbox"> Auto-load near the bottom</label>
+          <label class="check" title="Searches Everything on 127.0.0.1:7777 for each Instagram post."><input data-setting="skipExistingPosts" type="checkbox"> Skip posts already on disk</label>
+          <small class="setting-help">Matching posts appear as cards showing their local file paths. Requires the local Everything HTTP server.</small>
           <button data-action="reset">Reset settings</button>
         </aside>
         <section class="lightbox hidden">
@@ -2839,6 +3158,15 @@
       }
     }
 
+    /**
+     * Closes the gallery and releases its active loading and observation timers.
+     *
+     * @returns {void}
+     * @example
+     * ```js
+     * close(); // Hide the gallery and stop live ETA updates.
+     * ```
+     */
     function close() {
       state.opened = false;
       app.classList.add('hidden');
@@ -2850,6 +3178,7 @@
       state.controller?.abort();
       win.clearTimeout(state.autoTimer);
       state.autoTimer = null;
+      clearEtaTimer();
       state.observer?.disconnect();
       previewObserver.disconnect();
     }
@@ -2898,10 +3227,86 @@
       scheduleAutoLoad();
     }
 
+    /**
+     * Updates the ETA using current known totals and completed loading throughput.
+     *
+     * @returns {void}
+     * @example
+     * ```js
+     * refreshEta(); // Recalculate the remaining time without rerendering gallery cards.
+     * ```
+     */
+    function refreshEta() {
+      const pageLimit = state.settings.maxPages;
+      const averagePageDuration = state.pageLoadSamples
+        ? state.pageLoadDurationMs / state.pageLoadSamples +
+          LOAD_ALL_PAGE_DELAY_MS
+        : null;
+      const totals = getKnownLoadTotals();
+      const remainingPages = Math.max(0, totals.pages - state.pagesLoaded);
+      const remainingMedia = Math.max(0, totals.media - state.media.length);
+      const averageMediaPerPage = state.pagesLoaded
+        ? state.media.length / state.pagesLoaded
+        : 0;
+      const pageEta =
+        averagePageDuration == null
+          ? null
+          : remainingPages * averagePageDuration;
+      const mediaEta =
+        averagePageDuration == null || averageMediaPerPage === 0
+          ? null
+          : (remainingMedia / averageMediaPerPage) * averagePageDuration;
+      let estimatedRemainingMs =
+        pageEta == null
+          ? mediaEta
+          : mediaEta == null
+            ? pageEta
+            : Math.max(pageEta, mediaEta);
+      if (
+        estimatedRemainingMs != null &&
+        state.loading &&
+        state.pageLoadStartedAt != null
+      )
+        estimatedRemainingMs = Math.max(
+          0,
+          estimatedRemainingMs -
+            (performance.now() - state.pageLoadStartedAt),
+        );
+      const loadingActive = state.loading || state.loadAll;
+      const hasKnownWork = remainingPages > 0 || remainingMedia > 0;
+      const eta = state.exhausted
+        ? 'Complete'
+        : pageLimit > 0 && state.pagesLoaded >= pageLimit
+          ? 'Limit reached'
+          : !loadingActive
+            ? '—'
+            : !totals.totalKnown && !hasKnownWork
+              ? 'Unknown total'
+              : estimatedRemainingMs == null
+                ? 'Calculating…'
+                : formatDuration(estimatedRemainingMs);
+      $('.eta').title =
+        `Loaded ${state.media.length} of about ${totals.media} media items and ${state.pagesLoaded} of about ${totals.pages} pages. Totals may grow as Instagram reveals more data.`;
+      $('.eta').textContent = `ETA: ${eta}`;
+    }
+
+    /**
+     * Refreshes gallery counts, load controls, page progress, and the ETA.
+     *
+     * @returns {void}
+     * @example
+     * ```js
+     * refresh(); // Synchronizes the status bar with the current gallery state.
+     * ```
+     */
     function refresh() {
       const missing = incompletePosts().length;
       $('.mode').textContent = state.mode;
       $('.count').textContent = `${state.media.length} media`;
+      const pageLimit = state.settings.maxPages;
+      $('.page-progress').textContent =
+        `Pages ${state.pagesLoaded} / ${pageLimit || '∞'}`;
+      refreshEta();
       const posts =
         native.expectedPosts == null
           ? `${state.postGroups.size}`
@@ -3015,6 +3420,50 @@
       card.addEventListener('keydown', event => {
         if (event.key === 'Enter') openViewer(Number(card.dataset.index));
       });
+      return card;
+    }
+
+    /**
+     * Creates a non-interactive card describing files already found on disk.
+     *
+     * @param {string} postId Instagram post identifier used for the local search.
+     * @param {Object[]} matches Matching local Everything result records.
+     * @returns {HTMLElement} The placeholder card for the post.
+     * @example
+     * ```js
+     * const card = createDiskPlaceholder('1234567890', results);
+     * gallery.appendChild(card);
+     * ```
+     */
+    function createDiskPlaceholder(postId, matches) {
+      const card = doc.createElement('article');
+      card.className = 'media-card disk-placeholder';
+      card.dataset.type = 'placeholder';
+      card.setAttribute('aria-label', `Post ${postId} already found on disk`);
+
+      const frame = doc.createElement('div');
+      frame.className = 'media-frame disk-placeholder-frame';
+      const content = doc.createElement('div');
+      content.className = 'disk-placeholder-content';
+
+      const title = doc.createElement('strong');
+      title.textContent = `Already on disk · ${postId}`;
+      const count = doc.createElement('span');
+      count.textContent = `${matches.length} matching file${matches.length === 1 ? '' : 's'}`;
+      content.append(title, count);
+
+      for (const match of matches) {
+        const details = doc.createElement('p');
+        const name = match.name || match.filename || match.file_name;
+        const path = match.path || match.file_path;
+        details.textContent =
+          [name, path].filter(value => value != null && value !== '').join(' — ') ||
+          JSON.stringify(match);
+        content.appendChild(details);
+      }
+
+      frame.appendChild(content);
+      card.appendChild(frame);
       return card;
     }
 
@@ -3436,6 +3885,10 @@
             : event.target.value;
       saveSettings();
       applySettings();
+      if (key === 'skipExistingPosts')
+        queueAppendRawMedia(
+          [...state.postGroups.values()].map(group => group.media),
+        );
       toast('Setting saved.', 'success', 1800);
     });
 
@@ -3577,7 +4030,9 @@
       toast,
       clearGallery,
       refresh,
+      refreshEta,
       createCard,
+      createDiskPlaceholder,
       createPostContainer,
       updateCardPreview,
       releaseCard,
@@ -3757,12 +4212,29 @@ button:disabled {
 
 .statusbar {
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
       gap: 14px;
       padding: 8px 14px;
       color: var(--muted);
       font-size: 13px;
       border-bottom: 1px solid var(--line)
+}
+
+.status {
+      flex: 1 1 auto;
+      min-width: 0
+}
+
+.page-progress,
+.eta {
+      white-space: nowrap
+}
+
+.stats {
+      margin-left: auto;
+      text-align: right
 }
 
 .scroller {
@@ -3899,14 +4371,35 @@ button:disabled {
       outline: 2px solid #ff4a68
 }
 
-.app[data-filter=image] .media-card[data-type=video],
-.app[data-filter=video] .media-card[data-type=image] {
+.app[data-filter=image] .media-card[data-type=video]:not(.disk-placeholder),
+.app[data-filter=video] .media-card[data-type=image]:not(.disk-placeholder) {
       display: none !important
 }
 
-.app[data-filter=image] .post-group:not(:has(.media-card[data-type=image])),
-.app[data-filter=video] .post-group:not(:has(.media-card[data-type=video])) {
+.app[data-filter=image] .post-group:not(:has(.media-card[data-type=image], .disk-placeholder)),
+.app[data-filter=video] .post-group:not(:has(.media-card[data-type=video], .disk-placeholder)) {
       display: none !important
+}
+
+.disk-placeholder-frame {
+      min-height: 150px;
+      padding: 18px;
+      color: var(--fg);
+      background: linear-gradient(145deg, var(--card), var(--panel))
+}
+
+.disk-placeholder-content {
+      display: grid;
+      gap: 8px;
+      width: 100%;
+      overflow-wrap: anywhere;
+      text-align: left
+}
+
+.disk-placeholder-content p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px
 }
 
 .app[data-layout=fit] .gallery {
