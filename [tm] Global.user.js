@@ -175,6 +175,7 @@ generateElements(SVGS.tools, toolsBtnEl);
 style(
   toolsPopoverEl,
   `
+  flex-direction: row;
   display: flex;
   flex-wrap: balance;
   gap: 4px;
@@ -793,7 +794,7 @@ async function reloadRss() {
 
   const rsshubFeeds = await getRsshubFeedsForCurrentPage();
   rssLinks.push(...rsshubFeeds);
-//   console.log(rssLinks);
+  //   console.log(rssLinks);
 
   rssBtnEl.replaceChildren();
   let hasRss = rssLinks.length > 0;
