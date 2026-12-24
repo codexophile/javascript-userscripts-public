@@ -45,14 +45,24 @@ window.addEventListener('focus', () => {
 //* Tab mute
 
 waitForEach('video, audio', mediaEl => {
-  mediaEl.addEventListener('volumechange', event => {
-    if (mediaEl.volume < 0.07) {
-      GM_audio.setMute({ isMuted: false }, displaySetMuteError);
-      return;
-    }
-    GM_audio.setMute({ isMuted: true }, displaySetMuteError);
+  mediaEl.addEventListener('volumechange', () => {
+    handleTabMute(mediaEl);
+  });
+  mediaEl.addEventListener('play', () => {
+    handleTabMute(mediaEl);
+  });
+  mediaEl.addEventListener('loadedmetadata', () => {
+    handleTabMute(mediaEl);
   });
 });
+
+function handleTabMute(mediaEl) {
+  if (mediaEl.volume < 0.07) {
+    GM_audio.setMute({ isMuted: false }, displaySetMuteError);
+    return;
+  }
+  GM_audio.setMute({ isMuted: true }, displaySetMuteError);
+}
 
 function displaySetMuteError(err) {
   if (!err) return;
