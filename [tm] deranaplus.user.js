@@ -5,6 +5,18 @@ window.addEventListener('urlchange', event => {
 });
 main();
 
+makeMarkable({
+  mainSelector: '[class^="jsx-"].relative',
+  dynamic: true,
+  normalizeId: id => {
+    const url = 'https://' + location.hostname + id;
+    const urlObj = new URL(url);
+    const pathname = urlObj.pathname;
+    const slug = pathname.split('/').pop();
+    return slug;
+  },
+});
+
 async function main(event) {
   const nextData = await getNextData();
   console.log(nextData);
