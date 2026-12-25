@@ -2405,14 +2405,6 @@
           carouselIndex: index,
           carouselTotal:
             shape.expected || (shape.complete ? children.length : 0),
-          previewUrl: (() => {
-            const thumbnail =
-              imageCandidates(child).at(-1) || imageCandidates(parent).at(-1);
-            return thumbnail &&
-              (type === 'video' || thumbnail.url !== sources[0].url)
-              ? thumbnail.url
-              : '';
-          })(),
           width:
             sources[0].width ||
             Number(
@@ -2434,7 +2426,6 @@
           const oldCard = entry.card;
           if (oldCard) {
             ui.releaseCard(oldCard);
-            mediaBindings.get(oldCard.querySelector('img, video'))?.();
             oldCard.remove();
           }
           entry.card = ui.createCard(entry, state.mediaById.size);
@@ -2445,7 +2436,7 @@
               entry.card.querySelector('img, video'),
               entry,
             );
-          const image = entry.card.querySelector('img');
+          const image = entry.card.querySelector('img:not(.video-poster)');
           if (image) image.alt = caption.slice(0, 160) || 'Instagram image';
           renderCaption(entry.card.querySelector('.caption'), caption, entry);
         }
@@ -2467,7 +2458,6 @@
     for (const entry of oldEntries)
       if (!keep.has(entry)) {
         ui.releaseCard(entry.card);
-        mediaBindings.get(entry.card?.querySelector('img, video'))?.();
         entry.card?.remove();
       }
     state.mediaById = new Map(state.media.map(entry => [entry.id, entry]));
@@ -3348,6 +3338,16 @@
       if (state.lightboxIndex >= 0) updateViewerMeta();
     }
 
+    /**
+     * Creates a gallery card with its media, metadata, and download actions.
+     * @param {Object} entry Media entry represented by the card.
+     * @param {number} index Position of the entry in the gallery.
+     * @returns {HTMLElement} The constructed gallery card.
+     * @example
+     * ```js
+     * gallery.appendChild(createCard(entry, 0));
+     * ```
+     */
     function createCard(entry, index) {
       const card = doc.createElement('article');
       card.className = 'media-card';
@@ -3356,7 +3356,10 @@
       card.tabIndex = 0;
 
       const frame = doc.createElement('div');
-      frame.className = 'media-frame';
+      frame.className =
+        entry.type === 'video' && entry.posterUrl
+          ? 'media-frame media-frame-video'
+          : 'media-frame';
 
       if (entry.type === 'video') {
         const video = doc.createElement('video');
@@ -3364,9 +3367,15 @@
         video.preload = 'metadata';
         video.playsInline = true;
         video.volume = Number(state.settings.videoVolume) || 0;
-        if (entry.posterUrl) video.poster = entry.posterUrl;
         setSourceWithFallback(video, entry);
         frame.appendChild(video);
+        if (entry.posterUrl) {
+          const poster = doc.createElement('img');
+          poster.className = 'video-poster';
+          poster.alt = '';
+          setSourceWithFallback(poster, entry, true);
+          frame.appendChild(poster);
+        }
         video.addEventListener('loadedmetadata', () => {
           video.currentTime = video.duration / 2;
         });
@@ -3518,9 +3527,20 @@
       return container;
     }
 
+    /**
+     * Stops observing and releases media source handlers for a removed card.
+     * @param {HTMLElement} card Gallery card being removed.
+     * @returns {void}
+     * @example
+     * ```js
+     * releaseCard(card);
+     * ```
+     */
     function releaseCard(card) {
-      const image = card?.querySelector('img');
+      const image = card?.querySelector('img:not(.video-poster)');
       if (image) previewObserver.unobserve(image);
+      for (const media of card?.querySelectorAll('img, video') || [])
+        mediaBindings.get(media)?.();
     }
 
     /**
@@ -3536,10 +3556,9 @@
     function updateCardPreview(card, entry) {
       const frame = card.querySelector('.media-frame');
       frame.style.aspectRatio =
-        entry.width && entry.height ? `${entry.width} / ${entry.height}` : '';
-      frame.style.backgroundImage = entry.previewUrl
-        ? `url(${JSON.stringify(entry.previewUrl)})`
-        : '';
+        entry.width && entry.height
+          ? `${entry.width * (frame.classList.contains('media-frame-video') ? 2 : 1)} / ${entry.height}`
+          : '';
       const image = card.querySelector('img');
       if (!image) return;
       const width = Number(entry.width);
@@ -3583,7 +3602,7 @@
     }
 
     function applyTransform() {
-      const media = viewerMedia.querySelector('img, video');
+      const media = viewerMedia.querySelector('video, img:not(.video-poster)');
       if (!media) return;
       clampPan(media);
       media.style.transform = `translate3d(${gesture.panX}px, ${gesture.panY}px, 0) scale(${gesture.scale})`;
@@ -3611,7 +3630,7 @@
     }
 
     function zoomTo(nextScale, clientX, clientY) {
-      const media = viewerMedia.querySelector('img');
+      const media = viewerMedia.querySelector('img:not(.video-poster)');
       if (!media) return;
       const oldScale = gesture.scale;
       const scale = Math.max(0.25, Math.min(6, nextScale));
@@ -3629,11 +3648,25 @@
       applyTransform();
     }
 
+    /**
+     * Opens a gallery item in the lightbox, preserving zoom when requested.
+     * @param {number} index Gallery index to display.
+     * @param {boolean} retainZoom Whether to retain the current zoom level.
+     * @returns {void}
+     * @example
+     * ```js
+     * openViewer(0);
+     * ```
+     */
     function openViewer(index, retainZoom = false) {
       const scale = retainZoom ? gesture.scale : 1;
       const entry = state.media[index];
       if (!entry) return;
       state.lightboxIndex = index;
+      viewerMedia.classList.toggle(
+        'viewer-media-video',
+        entry.type === 'video' && Boolean(entry.posterUrl),
+      );
       viewerMedia.textContent = '';
 
       if (entry.type === 'video') {
@@ -3642,9 +3675,16 @@
         video.autoplay = true;
         video.playsInline = true;
         video.volume = Number(state.settings.videoVolume) || 0;
-        if (entry.posterUrl) video.poster = entry.posterUrl;
         setSourceWithFallback(video, entry);
         viewerMedia.appendChild(video);
+        if (entry.posterUrl) {
+          const poster = doc.createElement('img');
+          poster.className = 'video-poster';
+          poster.alt = '';
+          setSourceWithFallback(poster, entry, true);
+          viewerMedia.appendChild(poster);
+          poster.addEventListener('load', applyTransform, { once: true });
+        }
       } else {
         const image = doc.createElement('img');
         image.alt = entry.caption || 'Instagram image';
@@ -3655,7 +3695,7 @@
       lightbox.classList.remove('hidden');
       resetGesture(scale);
       viewerMedia
-        .querySelector('img, video')
+        .querySelector('video, img:not(.video-poster)')
         ?.addEventListener('load', applyTransform, { once: true });
       updateViewerMeta();
     }
@@ -3667,6 +3707,15 @@
       resetGesture();
     }
 
+    /**
+     * Keeps the lightbox media synchronized with the currently selected entry.
+     * @param {string} selectedId Stable identifier of the selected media entry.
+     * @returns {void}
+     * @example
+     * ```js
+     * syncViewer(entry.id);
+     * ```
+     */
     function syncViewer(selectedId) {
       if (!selectedId || state.lightboxIndex < 0) return;
       const index = state.media.findIndex(entry => entry.id === selectedId);
@@ -3676,7 +3725,9 @@
       }
       state.lightboxIndex = index;
       const entry = state.media[index];
-      const element = viewerMedia.querySelector('img, video');
+      const element = viewerMedia.querySelector(
+        'video, img:not(.video-poster)',
+      );
       if (
         !element ||
         (element.tagName === 'VIDEO') !== (entry.type === 'video')
@@ -3983,7 +4034,7 @@
       if (gesture.clickTimer) clearTimeout(gesture.clickTimer);
       gesture.clickTimer = setTimeout(() => {
         gesture.clickTimer = null;
-        const currentImage = viewerMedia.querySelector('img');
+        const currentImage = viewerMedia.querySelector('img:not(.video-poster)');
         if (!currentImage || canPan(currentImage)) return;
         const targetScale =
           gesture.scale < 2 ? 2 : Math.min(6, gesture.scale * 1.5);
@@ -4277,7 +4328,7 @@ button:disabled {
       place-items: center;
       width: 100%;
       min-height: 80px;
-      background: #05060b center / contain no-repeat
+      background-color: #05060b
 }
 
 .media-frame img,
@@ -4291,6 +4342,19 @@ button:disabled {
 
 .media-frame video {
       width: 100%
+}
+
+.media-frame-video {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px
+}
+
+.media-frame-video > video,
+.media-frame-video > .video-poster {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%
 }
 
 .card-meta {
@@ -4591,6 +4655,20 @@ button:disabled {
       max-height: 100%;
       min-width: 0;
       min-height: 0
+}
+
+.viewer-media-video {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px
+}
+
+.viewer-media-video > video,
+.viewer-media-video > .video-poster {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%
 }
 
 .app[data-viewer-size=compact] .viewer-media {
