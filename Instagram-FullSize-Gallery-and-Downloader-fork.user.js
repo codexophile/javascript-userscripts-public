@@ -385,14 +385,16 @@
   const renderedCaptionSignatures = new WeakMap();
 
   /**
-   * Renders caption text and turns Instagram mentions into classified links.
+   * Renders only Instagram mentions and hashtags from a caption as links.
    *
    * @param {HTMLElement} caption Caption element to populate.
    * @param {string} text Caption text.
    * @param {Object} entry Media entry containing the actual uploader username.
    * @returns {void}
    * @example
-   * renderCaption(caption, 'Thanks @friend!', entry);
+   * ```js
+   * renderCaption(caption, 'Thanks @friend! #travel', entry);
+   * ```
    */
   function renderCaption(caption, text, entry) {
     if (!(caption instanceof HTMLElement)) return;
@@ -407,23 +409,24 @@
 
     caption.replaceChildren();
     const fragment = doc.createDocumentFragment();
-    const mentionPattern = /(^|[^\w@])@([a-z0-9](?:[a-z0-9._]*[a-z0-9])?)/gi;
-    let position = 0;
-    for (const match of value.matchAll(mentionPattern)) {
-      const start = match.index ?? 0;
-      const mentionStart = start + match[1].length;
-      fragment.append(value.slice(position, mentionStart));
-      const username = match[2];
+    const captionTokenPattern =
+      /(^|[^\p{L}\p{M}\p{N}_@#])(@[a-z0-9](?:[a-z0-9._]*[a-z0-9])?|#[\p{L}\p{M}\p{N}_]+)/giu;
+    for (const match of value.matchAll(captionTokenPattern)) {
+      const token = match[2];
       const link = doc.createElement('a');
-      link.className = `caption-mention ${mentionClass(username, entry)}`;
-      link.href = `https://www.instagram.com/${encodeURIComponent(username)}/`;
+      if (token.startsWith('@')) {
+        const username = token.slice(1);
+        link.className = `caption-mention ${mentionClass(username, entry)}`;
+        link.href = `https://www.instagram.com/${encodeURIComponent(username)}/`;
+      } else {
+        link.className = 'caption-hashtag';
+        link.href = `https://www.instagram.com/explore/tags/${encodeURIComponent(token.slice(1))}/`;
+      }
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = `@${username}`;
+      link.textContent = token;
       fragment.append(link);
-      position = mentionStart + username.length + 1;
     }
-    fragment.append(value.slice(position));
     caption.append(fragment);
   }
 
@@ -4320,12 +4323,14 @@ button:disabled {
       line-height: 1.35
 }
 
-.caption-mention {
+.caption-mention,
+.caption-hashtag {
       font-weight: 700;
       text-decoration: none
 }
 
-.caption-mention:hover {
+.caption-mention:hover,
+.caption-hashtag:hover {
       text-decoration: underline
 }
 
