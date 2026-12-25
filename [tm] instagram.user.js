@@ -98,6 +98,7 @@ restartOnUnmute('button[aria-label="Volume"]');
 })();
 
 //* filtering posts from same account in 'reposts' and 'tagged' sections
+console.log('xxx');
 (async function () {
   'use strict';
   const igPostTypesArr = ['p', 'reel'];
@@ -107,18 +108,9 @@ restartOnUnmute('button[aria-label="Volume"]');
     .join(', ');
   const finalQuery = `div:has(>:is(${igPostTypesSelector}))`;
 
-  // const styleEl = GmAddStyle(`
-  //   div:has(>div>div>:is(${igPostTypesSelector})) {
-  //     flex-direction: row !important;
-  //     flex-wrap: balance;
-  //     justify-content: space-around;
-  //     & > div {
-  //       display: contents;
-  //     }
-  // `);
-  // console.log(styleEl);
-
-  const userIdEl = await waitFor(`section [href="#"]:has(>h2)`);
+  console.log(finalQuery);
+  const userIdEl = await waitFor(`section [href="#"]:has(>:is(h2, h1))`);
+  console.log('yyy');
   const userId = userIdEl.textContent;
   waitForEach(finalQuery, igPostEl => {
     const notMainSection = sectionsToTestForArr.some(section =>
