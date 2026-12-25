@@ -728,13 +728,11 @@ GM_addElement(mainContainerEl, 'button', {
       urlToDownload = `tiktokuser:${locationPathname.replace('/@', '')}`;
     } else urlToDownload = location.href;
     const cookiesFromBrowser = cookiesCheckboxEl.checked ? true : null;
-    alert(cookiesFromBrowser);
-    return;
     invokeDownloader('ytdlp', {
       urlToDownload,
       mode: 'thumbnails',
       destination: 'Y:\\#thumbnails-and-storyboards',
-      browser: cookiesCheckboxEl.checked ? 'firefox' : null,
+      browser: cookiesFromBrowser?.checked ? 'firefox' : null,
       profile: 'private',
     });
   },
@@ -875,13 +873,12 @@ async function reloadRss() {
       error = true;
       console.error('[FreshRSS check]', e);
     }
-    if (matches.length) {
+    if (matches?.length) {
       hasRss = true;
       subscribed = true;
     } else {
       subscribed = false;
     }
-
     if (hasRss) {
       generateElements(SVGS.rssYes, rssBtnEl);
     } else {
