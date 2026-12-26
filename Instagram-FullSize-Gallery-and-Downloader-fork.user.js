@@ -2436,7 +2436,9 @@
               entry.card.querySelector('img, video'),
               entry,
             );
-          const image = entry.card.querySelector('img:not(.video-poster)');
+          const image = entry.card.querySelector(
+            '.media-frame > img:not(.video-poster)',
+          );
           if (image) image.alt = caption.slice(0, 160) || 'Instagram image';
           renderCaption(entry.card.querySelector('.caption'), caption, entry);
         }
@@ -3080,6 +3082,10 @@
     const viewerTitle = $('.viewer-title');
     const viewerStatus = $('.viewer-status');
     const toasts = $('.toasts');
+    const videoScreenshotPercentages = [10, 30, 50, 70, 90];
+    const videoScreenshotTargets = new WeakMap();
+    const videoScreenshotCache = new WeakMap();
+    let videoScreenshotQueue = Promise.resolve();
     const previewObserver = new IntersectionObserver(
       entries => {
         for (const item of entries)
@@ -3087,6 +3093,18 @@
             item.target.loading = 'eager';
             previewObserver.unobserve(item.target);
           }
+      },
+      { root: scroller, rootMargin: '1600px 0px' },
+    );
+    const videoScreenshotObserver = new IntersectionObserver(
+      entries => {
+        for (const item of entries) {
+          if (!item.isIntersecting) continue;
+          videoScreenshotObserver.unobserve(item.target);
+          const target = videoScreenshotTargets.get(item.target);
+          if (target)
+            requestVideoScreenshots(target.entry, target.strip);
+        }
       },
       { root: scroller, rootMargin: '1600px 0px' },
     );
@@ -3117,16 +3135,243 @@
       }, duration);
     }
 
+    /**
+     * Captures five equally spaced interior frames from a video source.
+     * @param {string} sourceUrl Direct URL of the video to sample.
+     * @returns {Promise<string[]>} JPEG data URLs for the sampled frames.
+     * @example
+     * ```js
+     * const screenshots = await captureVideoScreenshotsFromSource(videoUrl);
+     * ```
+     */
+    function captureVideoScreenshotsFromSource(sourceUrl) {
+      return new Promise((resolve, reject) => {
+        const video = doc.createElement('video');
+        video.crossOrigin = 'anonymous';
+        video.preload = 'metadata';
+        video.muted = true;
+        video.playsInline = true;
+        video.referrerPolicy = 'no-referrer';
+        const canvas = doc.createElement('canvas');
+        const context = canvas.getContext('2d');
+        const screenshots = [];
+        let sampleIndex = 0;
+        let timeoutId;
+        let currentSeekHandler;
+        let settled = false;
+
+        const cleanup = () => {
+          clearTimeout(timeoutId);
+          video.removeEventListener('loadedmetadata', onMetadata);
+          video.removeEventListener('error', onError);
+          if (currentSeekHandler)
+            video.removeEventListener('seeked', currentSeekHandler);
+          video.removeAttribute('src');
+          video.load();
+        };
+        const fail = error => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(error);
+        };
+        const captureNext = () => {
+          if (sampleIndex === videoScreenshotPercentages.length) {
+            settled = true;
+            cleanup();
+            resolve(screenshots);
+            return;
+          }
+          currentSeekHandler = () => {
+            currentSeekHandler = null;
+            try {
+              context.drawImage(video, 0, 0, canvas.width, canvas.height);
+              screenshots.push(canvas.toDataURL('image/jpeg', 0.72));
+              sampleIndex += 1;
+              captureNext();
+            } catch (error) {
+              fail(error);
+            }
+          };
+          video.addEventListener('seeked', currentSeekHandler, { once: true });
+          try {
+            video.currentTime =
+              (video.duration * videoScreenshotPercentages[sampleIndex]) / 100;
+          } catch (error) {
+            fail(error);
+          }
+        };
+        const onMetadata = () => {
+          if (
+            !context ||
+            !Number.isFinite(video.duration) ||
+            video.duration <= 0 ||
+            !video.videoWidth ||
+            !video.videoHeight
+          ) {
+            fail(new Error('Video metadata is unavailable for screenshots.'));
+            return;
+          }
+          const scale = Math.min(
+            1,
+            240 / video.videoWidth,
+            135 / video.videoHeight,
+          );
+          canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+          canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+          captureNext();
+        };
+        const onError = () => {
+          fail(new Error('The video source could not be sampled.'));
+        };
+
+        video.addEventListener('loadedmetadata', onMetadata, { once: true });
+        video.addEventListener('error', onError, { once: true });
+        timeoutId = setTimeout(
+          () => fail(new Error('Timed out while generating video screenshots.')),
+          30000,
+        );
+        video.src = sourceUrl;
+        video.load();
+      });
+    }
+
+    /**
+     * Tries the available video URLs until all five screenshots are captured.
+     * @param {Object} entry Video entry with its current URL and candidate sources.
+     * @returns {Promise<string[]>} JPEG data URLs for the sampled frames.
+     * @throws {Error} If no candidate can produce readable screenshots.
+     * @example
+     * ```js
+     * const screenshots = await captureVideoScreenshots(entry);
+     * ```
+     */
+    async function captureVideoScreenshots(entry) {
+      const sourceUrls = [
+        ...new Set(
+          [entry.mediaUrl, ...entry.sources.map(source => source.url)].filter(
+            Boolean,
+          ),
+        ),
+      ].slice(0, 2);
+      let lastError;
+      for (const sourceUrl of sourceUrls) {
+        try {
+          return await captureVideoScreenshotsFromSource(sourceUrl);
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError || new Error('No video source is available for screenshots.');
+    }
+
+    /**
+     * Loads cached screenshots into a strip, capturing them once per media URL.
+     * @param {Object} entry Video entry to sample.
+     * @param {HTMLElement} strip Container for the five screenshot images.
+     * @returns {void}
+     * @example
+     * ```js
+     * requestVideoScreenshots(entry, screenshotStrip);
+     * ```
+     */
+    function requestVideoScreenshots(entry, strip) {
+      const requestedUrl = entry.mediaUrl;
+      let cached = videoScreenshotCache.get(entry);
+      if (!cached || cached.url !== requestedUrl) {
+        const promise = videoScreenshotQueue.then(() =>
+          captureVideoScreenshots(entry),
+        );
+        videoScreenshotQueue = promise.then(
+          () => undefined,
+          () => undefined,
+        );
+        cached = { url: requestedUrl, promise };
+        videoScreenshotCache.set(entry, cached);
+      }
+
+      const status = doc.createElement('span');
+      status.className = 'video-screenshot-status';
+      status.setAttribute('role', 'status');
+      status.textContent = 'Generating five screenshots…';
+      strip.replaceChildren(status);
+      cached.promise.then(
+        screenshots => {
+          if (!strip.isConnected) return;
+          strip.replaceChildren(
+            ...screenshots.map((source, index) => {
+              const image = doc.createElement('img');
+              image.className = 'video-screenshot';
+              image.alt = `Video screenshot at ${videoScreenshotPercentages[index]}%`;
+              image.title = image.alt;
+              if (entry.width && entry.height)
+                image.style.aspectRatio = `${entry.width} / ${entry.height}`;
+              image.src = source;
+              return image;
+            }),
+          );
+        },
+        error => {
+          if (strip.isConnected) {
+            status.textContent = 'Screenshots unavailable.';
+            status.classList.add('failed');
+            console.warn('Unable to generate Instagram video screenshots.', error);
+          }
+        },
+      );
+    }
+
+    /**
+     * Creates an accessible container for generated video screenshots.
+     * @returns {HTMLDivElement} The initially empty screenshot strip.
+     * @example
+     * ```js
+     * mediaFrame.appendChild(createVideoScreenshotStrip());
+     * ```
+     */
+    function createVideoScreenshotStrip() {
+      const strip = doc.createElement('div');
+      strip.className = 'video-screenshots';
+      strip.setAttribute('role', 'group');
+      strip.setAttribute(
+        'aria-label',
+        'Video screenshots sampled at equal intervals',
+      );
+      const status = doc.createElement('span');
+      status.className = 'video-screenshot-status';
+      status.setAttribute('role', 'status');
+      status.textContent = 'Waiting to generate screenshots…';
+      strip.appendChild(status);
+      return strip;
+    }
+
     function setStatus(message) {
       $('.status').textContent = message;
     }
 
+    /**
+     * Removes all gallery cards and stops observing their media.
+     * @returns {void}
+     * @example
+     * ```js
+     * clearGallery();
+     * ```
+     */
     function clearGallery() {
       previewObserver.disconnect();
+      videoScreenshotObserver.disconnect();
       gallery.textContent = '';
       closeViewer();
     }
 
+    /**
+     * Displays the gallery and resumes loading for the current Instagram route.
+     * @returns {void}
+     * @example
+     * ```js
+     * open();
+     * ```
+     */
     function open() {
       state.opened = true;
       state.userPaused = false;
@@ -3137,6 +3382,8 @@
       ensureObserver();
       for (const image of gallery.querySelectorAll('img[loading="lazy"]'))
         previewObserver.observe(image);
+      for (const video of gallery.querySelectorAll('.media-frame-video > video'))
+        videoScreenshotObserver.observe(video);
       const route = detectRoute();
       if (
         route.key !== state.routeKey ||
@@ -3174,6 +3421,7 @@
       clearEtaTimer();
       state.observer?.disconnect();
       previewObserver.disconnect();
+      videoScreenshotObserver.disconnect();
     }
 
     function applySettings() {
@@ -3357,12 +3605,13 @@
 
       const frame = doc.createElement('div');
       frame.className =
-        entry.type === 'video' && entry.posterUrl
-          ? 'media-frame media-frame-video'
+        entry.type === 'video'
+          ? `media-frame media-frame-video${entry.posterUrl ? ' media-frame-video-paired' : ''}`
           : 'media-frame';
 
       if (entry.type === 'video') {
         const video = doc.createElement('video');
+        const screenshotStrip = createVideoScreenshotStrip();
         video.controls = true;
         video.preload = 'metadata';
         video.playsInline = true;
@@ -3376,8 +3625,12 @@
           setSourceWithFallback(poster, entry, true);
           frame.appendChild(poster);
         }
+        frame.appendChild(screenshotStrip);
+        videoScreenshotTargets.set(video, { entry, strip: screenshotStrip });
+        videoScreenshotObserver.observe(video);
         video.addEventListener('loadedmetadata', () => {
-          video.currentTime = video.duration / 2;
+          if (Number.isFinite(video.duration) && video.duration > 0)
+            video.currentTime = video.duration / 2;
         });
       } else {
         const image = doc.createElement('img');
@@ -3537,8 +3790,10 @@
      * ```
      */
     function releaseCard(card) {
-      const image = card?.querySelector('img:not(.video-poster)');
+      const image = card?.querySelector('.media-frame > img:not(.video-poster)');
       if (image) previewObserver.unobserve(image);
+      const video = card?.querySelector('.media-frame > video');
+      if (video) videoScreenshotObserver.unobserve(video);
       for (const media of card?.querySelectorAll('img, video') || [])
         mediaBindings.get(media)?.();
     }
@@ -3555,11 +3810,13 @@
      */
     function updateCardPreview(card, entry) {
       const frame = card.querySelector('.media-frame');
+      const pairedVideo = frame.classList.contains('media-frame-video-paired');
+      const videoFrame = frame.classList.contains('media-frame-video');
+      const ratioWidth = entry.width * (pairedVideo ? 10 : videoFrame ? 5 : 1);
+      const ratioHeight = entry.height * (pairedVideo ? 7 : videoFrame ? 6 : 1);
       frame.style.aspectRatio =
-        entry.width && entry.height
-          ? `${entry.width * (frame.classList.contains('media-frame-video') ? 2 : 1)} / ${entry.height}`
-          : '';
-      const image = card.querySelector('img');
+        entry.width && entry.height ? `${ratioWidth} / ${ratioHeight}` : '';
+      const image = frame.querySelector(':scope > img');
       if (!image) return;
       const width = Number(entry.width);
       const height = Number(entry.height);
@@ -3601,8 +3858,18 @@
       applyTransform();
     }
 
+    /**
+     * Applies the current zoom and pan values to the primary viewer media.
+     * @returns {void}
+     * @example
+     * ```js
+     * applyTransform();
+     * ```
+     */
     function applyTransform() {
-      const media = viewerMedia.querySelector('video, img:not(.video-poster)');
+      const media = viewerMedia.querySelector(
+        'video, img:not(.video-poster):not(.video-screenshot)',
+      );
       if (!media) return;
       clampPan(media);
       media.style.transform = `translate3d(${gesture.panX}px, ${gesture.panY}px, 0) scale(${gesture.scale})`;
@@ -3629,8 +3896,21 @@
       gesture.panY = Math.max(-maxY, Math.min(maxY, gesture.panY));
     }
 
+    /**
+     * Zooms the viewer image around an optional pointer position.
+     * @param {number} nextScale Requested scale factor.
+     * @param {number} clientX Pointer x-coordinate in viewport space.
+     * @param {number} clientY Pointer y-coordinate in viewport space.
+     * @returns {void}
+     * @example
+     * ```js
+     * zoomTo(2, event.clientX, event.clientY);
+     * ```
+     */
     function zoomTo(nextScale, clientX, clientY) {
-      const media = viewerMedia.querySelector('img:not(.video-poster)');
+      const media = viewerMedia.querySelector(
+        'img:not(.video-poster):not(.video-screenshot)',
+      );
       if (!media) return;
       const oldScale = gesture.scale;
       const scale = Math.max(0.25, Math.min(6, nextScale));
@@ -3663,14 +3943,16 @@
       const entry = state.media[index];
       if (!entry) return;
       state.lightboxIndex = index;
+      viewerMedia.classList.toggle('viewer-media-video', entry.type === 'video');
       viewerMedia.classList.toggle(
-        'viewer-media-video',
+        'viewer-media-video-paired',
         entry.type === 'video' && Boolean(entry.posterUrl),
       );
       viewerMedia.textContent = '';
 
       if (entry.type === 'video') {
         const video = doc.createElement('video');
+        const screenshotStrip = createVideoScreenshotStrip();
         video.controls = true;
         video.autoplay = true;
         video.playsInline = true;
@@ -3683,8 +3965,9 @@
           poster.alt = '';
           setSourceWithFallback(poster, entry, true);
           viewerMedia.appendChild(poster);
-          poster.addEventListener('load', applyTransform, { once: true });
         }
+        viewerMedia.appendChild(screenshotStrip);
+        requestVideoScreenshots(entry, screenshotStrip);
       } else {
         const image = doc.createElement('img');
         image.alt = entry.caption || 'Instagram image';
@@ -3694,9 +3977,14 @@
 
       lightbox.classList.remove('hidden');
       resetGesture(scale);
-      viewerMedia
-        .querySelector('video, img:not(.video-poster)')
-        ?.addEventListener('load', applyTransform, { once: true });
+      const media = viewerMedia.querySelector(
+        'video, img:not(.video-poster):not(.video-screenshot)',
+      );
+      media?.addEventListener(
+        media.tagName === 'VIDEO' ? 'loadedmetadata' : 'load',
+        applyTransform,
+        { once: true },
+      );
       updateViewerMeta();
     }
 
@@ -3726,7 +4014,7 @@
       state.lightboxIndex = index;
       const entry = state.media[index];
       const element = viewerMedia.querySelector(
-        'video, img:not(.video-poster)',
+        'video, img:not(.video-poster):not(.video-screenshot)',
       );
       if (
         !element ||
@@ -3953,7 +4241,12 @@
     viewerViewport.addEventListener(
       'wheel',
       event => {
-        if (!event.target.closest('img')) return;
+        if (
+          !event.target.closest(
+            'img:not(.video-poster):not(.video-screenshot)',
+          )
+        )
+          return;
         event.preventDefault();
         const factor = Math.exp(-event.deltaY * 0.0015);
         zoomTo(gesture.scale * factor, event.clientX, event.clientY);
@@ -3962,7 +4255,9 @@
     );
 
     viewerViewport.addEventListener('pointerdown', event => {
-      const image = event.target.closest('img');
+      const image = event.target.closest(
+        'img:not(.video-poster):not(.video-screenshot)',
+      );
       if (!image || event.button !== 0 || !canPan(image)) return;
       event.preventDefault();
       gesture.dragging = true;
@@ -4014,7 +4309,9 @@
     viewerViewport.addEventListener('pointercancel', finishDrag);
 
     viewerViewport.addEventListener('click', event => {
-      const image = event.target.closest('img');
+      const image = event.target.closest(
+        'img:not(.video-poster):not(.video-screenshot)',
+      );
       if (!image) return;
       if (gesture.suppressNextClick) {
         gesture.suppressNextClick = false;
@@ -4034,7 +4331,9 @@
       if (gesture.clickTimer) clearTimeout(gesture.clickTimer);
       gesture.clickTimer = setTimeout(() => {
         gesture.clickTimer = null;
-        const currentImage = viewerMedia.querySelector('img:not(.video-poster)');
+        const currentImage = viewerMedia.querySelector(
+          'img:not(.video-poster):not(.video-screenshot)',
+        );
         if (!currentImage || canPan(currentImage)) return;
         const targetScale =
           gesture.scale < 2 ? 2 : Math.min(6, gesture.scale * 1.5);
@@ -4043,7 +4342,12 @@
     });
 
     viewerViewport.addEventListener('dblclick', event => {
-      if (!event.target.closest('img')) return;
+      if (
+        !event.target.closest(
+          'img:not(.video-poster):not(.video-screenshot)',
+        )
+      )
+        return;
       event.preventDefault();
       if (gesture.clickTimer) {
         clearTimeout(gesture.clickTimer);
@@ -4349,12 +4653,56 @@ button:disabled {
       gap: 8px
 }
 
-.media-frame-video > video,
+.media-frame-video:not(.media-frame-video-paired) > video {
+      grid-column: 1 / -1
+}
+
 .media-frame-video > .video-poster {
       width: 100%;
       height: 100%;
       max-width: 100%;
       max-height: 100%
+}
+
+.media-frame-video > video {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%
+}
+
+.video-screenshots {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      min-width: 0;
+      pointer-events: none
+}
+
+.video-screenshots img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: contain;
+      background: #05060b;
+      border-radius: 4px
+}
+
+.video-screenshot-status {
+      grid-column: 1 / -1;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center
+}
+
+.app[data-theme=dark] .video-screenshot-status.failed {
+      color: #ff8790
+}
+
+.app[data-theme=light] .video-screenshot-status.failed {
+      color: #b42318
 }
 
 .card-meta {
@@ -4663,8 +5011,18 @@ button:disabled {
       gap: 12px
 }
 
-.viewer-media-video > video,
 .viewer-media-video > .video-poster {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%
+}
+
+.viewer-media-video:not(.viewer-media-video-paired) > video {
+      grid-column: 1 / -1
+}
+
+.viewer-media-video > video {
       width: 100%;
       height: 100%;
       max-width: 100%;
