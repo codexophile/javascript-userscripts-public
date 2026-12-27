@@ -330,14 +330,25 @@ waitForEach(`*:not(#storyboard) a[href]`, videoLinkEl => {
   const url = videoLinkEl.href;
   if (!url) return;
   if (videoLinkEl.matches('.storyboardItem > a, [href*="#allow-play"]')) return;
-  let searchParams;
+  let urlObj;
   try {
-    searchParams = new URL(url).searchParams;
+    urlObj = new URL(url);
   } catch (error) {
     alert(error);
     alert(url);
     return;
   }
+  const searchParams = urlObj.searchParams;
+
+  if (urlObj.pathname.split('/').includes('redirect')) {
+    const realUrl = searchParams.get('q');
+    if (realUrl) {
+      videoLinkEl.href = realUrl;
+      addFaviconToLink(videoLinkEl);
+      return;
+    }
+  }
+
   const videoID = searchParams.get('v');
   if (!videoID) return;
   const videoUrl = new URL('https://www.youtube.com/watch');
