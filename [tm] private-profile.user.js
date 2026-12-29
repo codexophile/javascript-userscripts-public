@@ -44,6 +44,7 @@ window.addEventListener('focus', () => {
 
 //* Tab mute
 
+GM_audio.setMute({ isMuted: true }, displaySetMuteError); // initially mute by default
 waitForEach('video, audio', mediaEl => {
   mediaEl.addEventListener('volumechange', () => {
     handleTabMute(mediaEl);
